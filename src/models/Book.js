@@ -1,5 +1,14 @@
 const mongoose = require('mongoose');
 const { normalizeSlug } = require('../utils/bookSlug');
+const { normalizeBookLanguage, MAX_BOOK_LANGUAGE_LENGTH } = require('../utils/bookLanguage');
+
+const exposeLanguage = (book) => {
+  if (book?.catalogLanguage !== undefined) {
+    book.language = book.catalogLanguage;
+    delete book.catalogLanguage;
+  }
+  return book;
+};
 
 const bookSchema = new mongoose.Schema(
   {
@@ -95,6 +104,8 @@ const bookSchema = new mongoose.Schema(
     pages: {
       type: Number,
     },
+    // MongoDB's existing text index reserves the language field as its search-language override.
+    catalogLanguage: { type: String, alias: 'language', set: normalizeBookLanguage, maxlength: MAX_BOOK_LANGUAGE_LENGTH },
     format: {
       type: String,
       enum: ['hardcover', 'paperback', 'ebook', 'audiobook'],
@@ -108,8 +119,16 @@ const bookSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+    toJSON: { transform: (_doc, book) => exposeLanguage(book) },
+    toObject: { transform: (_doc, book) => exposeLanguage(book) },
   }
 );
+
+bookSchema.post(['find', 'findOne', 'findOneAndUpdate'], function exposeLeanLanguage(result) {
+  if (!this.mongooseOptions().lean) return;
+  if (Array.isArray(result)) result.forEach(exposeLanguage);
+  else exposeLanguage(result);
+});
 
 bookSchema.virtual('royaltyPerCopy').get(function getRoyaltyPerCopy() {
   const hasChargeConfiguration = [this.printingCost, this.platformCharges, this.deliveryCharges]

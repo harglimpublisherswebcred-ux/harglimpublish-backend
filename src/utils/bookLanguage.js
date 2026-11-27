@@ -1,37 +1,16 @@
 const MAX_BOOK_LANGUAGE_LENGTH = 80;
 
 const normalizeBookLanguage = (value) => {
-  if (typeof value !== 'string') {
-    const error = new Error('language must be a string');
-    error.code = 'BOOK_LANGUAGE_INVALID_TYPE';
-    throw error;
+  if (value === undefined) return undefined;
+  if (typeof value === 'string') {
+    const language = value.normalize('NFC').trim().replace(/\s+/gu, ' ');
+    if (language && language.length <= MAX_BOOK_LANGUAGE_LENGTH && /\p{L}/u.test(language)
+      && !/[\p{Cc}\p{Cf}]/u.test(language)) return language;
   }
-
-  const normalized = value.trim().replace(/\s+/gu, ' ');
-  if (!normalized) {
-    const error = new Error('language must not be empty');
-    error.code = 'BOOK_LANGUAGE_REQUIRED';
-    throw error;
-  }
-  if (normalized.length > MAX_BOOK_LANGUAGE_LENGTH) {
-    const error = new Error(`language must not exceed ${MAX_BOOK_LANGUAGE_LENGTH} characters`);
-    error.code = 'BOOK_LANGUAGE_TOO_LONG';
-    throw error;
-  }
-  if (/\p{Cc}/u.test(normalized)) {
-    const error = new Error('language contains invalid control characters');
-    error.code = 'BOOK_LANGUAGE_INVALID_CHARACTERS';
-    throw error;
-  }
-  return normalized;
+  const error = new Error(`language must be a non-empty language name of at most ${MAX_BOOK_LANGUAGE_LENGTH} characters`);
+  error.statusCode = 400;
+  error.code = typeof value === 'string' ? 'BOOK_LANGUAGE_INVALID' : 'BOOK_LANGUAGE_INVALID_TYPE';
+  throw error;
 };
 
-const normalizeBookLanguageInput = (payload = {}) => {
-  const normalized = { ...payload };
-  if (Object.prototype.hasOwnProperty.call(payload, 'language')) {
-    normalized.language = normalizeBookLanguage(payload.language);
-  }
-  return normalized;
-};
-
-module.exports = { MAX_BOOK_LANGUAGE_LENGTH, normalizeBookLanguage, normalizeBookLanguageInput };
+module.exports = { normalizeBookLanguage, MAX_BOOK_LANGUAGE_LENGTH };

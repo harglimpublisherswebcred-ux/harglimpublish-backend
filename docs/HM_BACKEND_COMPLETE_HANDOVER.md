@@ -771,7 +771,7 @@ Validation pattern from OpenAPI: `^[A-Z0-9-]{6,64}$`. Convert input to uppercase
 | `GET /api/users/{id}/orders` | User order list |
 | `GET /api/orders/{id}` | User order detail |
 | `DELETE /api/orders/{id}` | Cancel order where allowed |
-| `GET /api/orders/track/{orderNumber}` | Public order tracking by order number |
+| `GET /api/orders/track/{orderNumber}` | Authenticated order tracking for the owner or an admin |
 | `GET /api/orders/{id}/shipment` | Authenticated shipment detail |
 | `GET /api/orders/{id}/tracking` | Authenticated tracking timeline |
 
@@ -1356,7 +1356,7 @@ Domains: `System`, `Content`, `Contact`, `Authentication`, `Books`, `Categories`
 | 25 | DELETE | `/api/orders/{id}` | Bearer | authenticated | Orders | Cancel order |
 | 26 | GET | `/api/orders/{id}/shipment` | Bearer | authenticated | Orders | Get order shipment |
 | 27 | GET | `/api/orders/{id}/tracking` | Bearer | authenticated | Orders | Get order tracking |
-| 28 | GET | `/api/orders/track/{orderNumber}` | Public | public | Orders | Track order by order number |
+| 28 | GET | `/api/orders/track/{orderNumber}` | Bearer | owner or admin | Orders | Track order by order number |
 | 29 | POST | `/api/uploads/image` | Bearer | authenticated | Uploads | Upload image |
 | 30 | POST | `/api/uploads/document` | Bearer | authenticated | Uploads | Upload document |
 | 31 | GET | `/api/users/me` | Bearer | authenticated | Users | Get current user profile |
@@ -1521,7 +1521,7 @@ Domains: `System`, `Content`, `Contact`, `Authentication`, `Books`, `Categories`
 | 10 | `/api/categories/{slug}/books` | Public | page, limit, sort | List books by category |
 | 11 | `/api/orders/{id}/shipment` | Bearer | - | Get order shipment |
 | 12 | `/api/orders/{id}/tracking` | Bearer | - | Get order tracking |
-| 13 | `/api/orders/track/{orderNumber}` | Public | - | Track order by order number |
+| 13 | `/api/orders/track/{orderNumber}` | Bearer | - | Track order by order number |
 | 14 | `/api/users/me` | Bearer | - | Get current user profile |
 | 14a | `/api/users/me` | Bearer | - | Update current user profile alias |
 | 15 | `/api/users/{id}/stats` | Bearer | - | Get user stats |
@@ -2978,10 +2978,14 @@ Create payload:
 - `GET /api/authors/me/payment-details` requires Author/Admin authentication and returns masked payout details. It never returns the full bank account number.
 - `GET /api/users` is an admin-only compatibility alias for `GET /api/admin/users`.
 - `GET /api/reviews` is an admin-only compatibility alias for `GET /api/admin/reviews`.
+- `POST /api/reviews` creates a review by book ID. `PUT /api/reviews/{id}` updates an owned review. `DELETE /api/reviews/{id}` supports the review owner and admins.
+- `GET /api/authors/{id}/royalties/history` is the existing authorized sales royalty history route. Use `GET /api/authors/me/manual-royalties` for publisher statements.
 - `PATCH /api/admin/users/{id}` is a partial-update compatibility alias for the existing PUT endpoint.
 - `GET /api/users/me/addresses` returns the signed-in user's saved delivery addresses.
 - `PUT /api/users/me/addresses` replaces up to ten saved addresses using the checkout shipping-address fields.
 - CMS flat aliases for About, Contact, and FAQ are normalized into the grouped content document and returned in both forms.
+
+The [API reference](backend-api-reference.md) documents the current password recovery, tracking authorization, checkout retry, collection pagination, and runtime metrics contracts. The [production readiness report](backend-frontend-verification.md) records the rollout and verification status.
 
 ## Supporting Machine-Readable Artifacts
 

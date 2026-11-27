@@ -136,7 +136,7 @@ class CategoryRepository {
       const sort = this.buildBookSort(filters.sort);
       const [items, total] = await Promise.all([
         this.Book.find(query)
-          .populate('author', 'name')
+          .populate('author', 'name profilePicture')
           .populate('category', 'name slug')
           .sort(sort)
           .skip(skip)

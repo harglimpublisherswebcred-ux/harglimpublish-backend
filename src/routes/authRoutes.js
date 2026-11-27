@@ -5,6 +5,11 @@ const { updateCurrentUserProfile } = require('../controllers/userController');
 const { protect, optionalProtect } = require('../middleware/authMiddleware');
 const { validateRegister, validateLogin, validateGoogleLogin } = require('../validators/authValidator');
 
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
 router.post('/register', validateRegister, registerUser);
 router.post('/login', validateLogin, loginUser);
 router.post('/google', validateGoogleLogin, googleLogin);

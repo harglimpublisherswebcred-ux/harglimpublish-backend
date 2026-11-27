@@ -8,6 +8,7 @@ const sendError = (res, error) => res.status(error.statusCode || 500).json({
 
 const getCurrentTerms = async (req, res) => {
   try {
+    res.set('Cache-Control', 'no-cache');
     res.json({ success: true, data: await publishingTermsService.getPublicTerms() });
   } catch (error) {
     sendError(res, error);
@@ -29,7 +30,7 @@ const acceptCurrentTerms = async (req, res) => {
       ipAddress: req.ip,
       userAgent: req.get('user-agent')
     });
-    res.status(201).json({ success: true, data });
+    res.status(201).json({ success: true, data: { _id: data._id, version: data.version, acceptedAt: data.acceptedAt } });
   } catch (error) {
     sendError(res, error);
   }

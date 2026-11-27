@@ -182,6 +182,7 @@ describe('Event-driven infrastructure', () => {
       title: 'Event Book',
       slug: 'event-book',
       description: 'Event test book',
+      status: 'published',
       author: admin._id,
       category: new mongoose.Types.ObjectId(),
       price: 200,

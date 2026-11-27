@@ -2,8 +2,8 @@ const authorRepository = require('../repositories/authorRepository');
 const mongoose = require('mongoose');
 
 const pageMeta = (page, limit, defaultLimit = 12) => {
-  const pageNum = parseInt(page, 10) || 1;
-  const limitNum = parseInt(limit, 10) || defaultLimit;
+  const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+  const limitNum = Math.min(Math.max(parseInt(limit, 10) || defaultLimit, 1), 100);
   return { pageNum, limitNum, skip: (pageNum - 1) * limitNum };
 };
 
@@ -22,15 +22,24 @@ class AuthorService {
     this.repository = repository;
   }
 
-  async listAuthors({ page, limit } = {}) {
+  async listAuthors({ page, limit, search, q } = {}) {
     const { pageNum, limitNum, skip } = pageMeta(page, limit);
-    const authors = await this.repository.findAuthors({ skip, limit: limitNum });
-    const data = await Promise.all(authors.map(async (author) => ({
+    const filter = { role: 'author', isActive: { $ne: false } };
+    const term = q ?? search ?? '';
+    if (typeof term !== 'string' || term.length > 100) {
+      const error = new Error('Invalid author search');
+      error.statusCode = 400;
+      throw error;
+    }
+    if (term.trim()) filter.name = new RegExp(term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const [authors, total] = await Promise.all([this.repository.findAuthors(filter, { skip, limit: limitNum }), this.repository.countAuthors(filter)]);
+    const counts = await this.repository.countPublishedBooksByAuthors(authors.map(author => author._id));
+    const byAuthor = new Map(counts.map(item => [String(item._id), item.total]));
+    const data = authors.map((author) => ({
       ...author.toObject(),
-      bookCount: await this.repository.countPublishedBooks(author._id)
-    })));
-    const total = await this.repository.countAuthors();
-    return { data, pagination: { total, page: pageNum, pages: Math.ceil(total / limitNum) } };
+      bookCount: byAuthor.get(String(author._id)) || 0
+    }));
+    return { data, pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) } };
   }
 
   async getAuthorById(id) {
@@ -49,6 +58,7 @@ class AuthorService {
   }
 
   async getAuthorBooks(authorId, { page, limit, sort } = {}) {
+    await this.getAuthorById(authorId);
     const { pageNum, limitNum, skip } = pageMeta(page, limit);
     let sortQuery = '-createdAt';
     if (sort === '-sales') sortQuery = '-sales';

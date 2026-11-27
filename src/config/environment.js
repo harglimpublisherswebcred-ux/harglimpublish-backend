@@ -92,10 +92,26 @@ const validateEnvironment = ({ strict = isProduction() } = {}) => {
   validateNumber('UPLOAD_RATE_LIMIT_MAX', errors, { min: 1 });
   validateNumber('SENSITIVE_RATE_LIMIT_WINDOW_MS', errors, { min: 1000 });
   validateNumber('SENSITIVE_RATE_LIMIT_MAX', errors, { min: 1 });
+  validateNumber('SENSITIVE_WRITE_RATE_LIMIT_MAX', errors, { min: 1 });
+  validateNumber('SHUTDOWN_TIMEOUT_MS', errors, { min: 1000 });
+  if (process.env.TRUST_PROXY_HOPS && !/^\d+$/.test(process.env.TRUST_PROXY_HOPS)) {
+    errors.push('TRUST_PROXY_HOPS must be a non-negative integer');
+  }
   validateUrlList('CORS_ORIGINS', errors);
+  const resetOrigin = process.env.PASSWORD_RESET_FRONTEND_URL;
+  if (resetOrigin) {
+    try {
+      const parsed = new URL(resetOrigin);
+      if ((strict ? parsed.protocol !== 'https:' : !['http:', 'https:'].includes(parsed.protocol))
+        || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) throw new Error('invalid origin');
+    } catch {
+      errors.push('PASSWORD_RESET_FRONTEND_URL must be a frontend origin using HTTPS in production');
+    }
+  }
 
   if (enabled('PUBLISHING_TERMS_ENFORCEMENT_ENABLED')) {
     requireValue('PUBLISHING_TERMS_VERSION', errors);
+    requireValue('PUBLISHING_TERMS_EFFECTIVE_AT', errors);
   }
   if (process.env.PUBLISHING_TERMS_EFFECTIVE_AT
     && Number.isNaN(Date.parse(process.env.PUBLISHING_TERMS_EFFECTIVE_AT))) {

@@ -1,5 +1,6 @@
 const userRepository = require('../repositories/userRepository');
 const mongoose = require('mongoose');
+const { URL } = require('url');
 
 const resolveUserId = (requestedId, actor) => (requestedId === 'me' ? actor.id || actor._id : requestedId);
 
@@ -20,8 +21,8 @@ const userNotFound = () => {
 };
 
 const pageMeta = (page, limit) => {
-  const pageNum = parseInt(page, 10) || 1;
-  const limitNum = parseInt(limit, 10) || 10;
+  const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+  const limitNum = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 100);
   return { pageNum, limitNum, skip: (pageNum - 1) * limitNum };
 };
 
@@ -29,6 +30,28 @@ const optionalString = (value) => {
   if (value === undefined || value === null) return undefined;
   const trimmed = String(value).trim();
   return trimmed || undefined;
+};
+
+const authorProfilePicture = (value, current) => {
+  if (value === null || value === '') return '';
+  if (typeof value === 'string') {
+    const picture = value.trim();
+    if (!picture || picture === current) return picture;
+    try {
+      const url = new URL(picture);
+      const parts = url.pathname.split('/');
+      const [, cloud, resource, action, version, folder, collection, filename] = parts;
+      if (url.origin === 'https://res.cloudinary.com' && !url.username && !url.password && !url.search && !url.hash
+        && cloud === process.env.CLOUDINARY_CLOUD_NAME && resource === 'image' && action === 'upload'
+        && /^v\d+$/.test(version) && folder === 'harglim' && collection === 'images'
+        && /^[\w.-]+\.(jpe?g|png|webp|gif)$/i.test(filename) && parts.length === 8) return picture;
+    } catch {
+      // Invalid URLs use the same validation response as unapproved storage references.
+    }
+  }
+  const error = new Error('profilePicture must be an image uploaded to the configured Cloudinary account');
+  error.statusCode = 400;
+  throw error;
 };
 
 const maskAccountNumber = (value = '') => {
@@ -150,7 +173,9 @@ class UserService {
     if (!user) throw userNotFound();
     if (updates.name) user.name = updates.name;
     if (Object.prototype.hasOwnProperty.call(updates, 'profilePicture')) {
-      user.profilePicture = optionalString(updates.profilePicture) || '';
+      user.profilePicture = user.role === 'author'
+        ? authorProfilePicture(updates.profilePicture, user.profilePicture)
+        : optionalString(updates.profilePicture) || '';
     }
     await this.repository.save(user);
     return {
@@ -166,7 +191,7 @@ class UserService {
     authorId = authorizeUser(authorId, actor);
     const user = await this.repository.findById(authorId);
     if (!user) throw userNotFound();
-    if (user.role !== 'author' && actor.role !== 'admin') {
+    if (user.role !== 'author') {
       const error = new Error('Target user must be an approved author');
       error.statusCode = 403;
       throw error;
@@ -182,7 +207,7 @@ class UserService {
 
     if (name) user.name = name;
     if (hasBio) user.bio = optionalString(updates.bio) || '';
-    if (hasProfilePicture) user.profilePicture = optionalString(profilePictureValue) || '';
+    if (hasProfilePicture) user.profilePicture = authorProfilePicture(profilePictureValue, user.profilePicture);
 
     await this.repository.save(user);
     return {
@@ -255,18 +280,33 @@ class UserService {
     return { data, pagination: { total, page: pageNum, pages: Math.ceil(total / limitNum) } };
   }
 
-  async getWishlist(userId, actor) {
-    userId = authorizeUser(userId, actor);
-    const user = await this.repository.findWithWishlist(userId);
-    if (!user) throw userNotFound();
-    return user.wishlist;
+  getWishlist(userId, actor, filters) {
+    return this.getBookCollection(userId, actor, 'wishlist', filters);
   }
 
-  async getLibrary(userId, actor) {
-    userId = authorizeUser(userId, actor);
-    const user = await this.repository.findWithLibrary(userId);
-    if (!user) throw userNotFound();
-    return user.library;
+  getLibrary(userId, actor, filters) {
+    return this.getBookCollection(userId, actor, 'library', filters);
+  }
+
+  async getBookCollection(userId, actor, field, { page, limit = 100, q, search, sort = 'newest', format } = {}) {
+    userId = authorizeUser(userId, actor, false);
+    const ordering = new Map([['newest', { createdAt: -1, _id: -1 }], ['oldest', { createdAt: 1, _id: 1 }],
+      ['title', { title: 1, _id: 1 }], ['-title', { title: -1, _id: 1 }]]);
+    const term = q ?? search ?? '';
+    if (!ordering.has(sort) || typeof term !== 'string' || term.length > 100
+      || (format !== undefined && !['paperback', 'hardcover', 'ebook', 'audiobook', 'digital'].includes(format))) {
+      const error = new Error('Invalid collection search, sort, or format');
+      error.statusCode = 400;
+      throw error;
+    }
+    const { pageNum, limitNum, skip } = pageMeta(page, limit);
+    const title = term.trim() ? new RegExp(term.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : undefined;
+    const pageResult = await this.repository.listOwnedBooks(userId, field, {
+      skip, limit: limitNum, sort: ordering.get(sort), title, format: format === 'digital' ? { $in: ['ebook', 'audiobook'] } : format
+    });
+    if (!pageResult) throw userNotFound();
+    const { data, total } = pageResult;
+    return { data, pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) } };
   }
 
   async getInvoices(userId, actor, filters = {}) {
@@ -408,21 +448,25 @@ class UserService {
   }
   async addToWishlist(userId, actor, bookId) {
     userId = authorizeUser(userId, actor, false);
-    const user = await this.repository.findById(userId);
-    if (!user) throw userNotFound();
-    if (!user.wishlist.includes(bookId)) {
-      user.wishlist.push(bookId);
-      await this.repository.save(user);
+    if (!mongoose.isObjectIdOrHexString(bookId) || !(await this.repository.hasWishlistBook(bookId))) {
+      const error = new Error('Published book not found');
+      error.statusCode = 404;
+      throw error;
     }
+    const user = await this.repository.updateWishlist(userId, bookId, '$addToSet');
+    if (!user) throw userNotFound();
     return user.wishlist;
   }
 
   async removeFromWishlist(userId, actor, bookId) {
     userId = authorizeUser(userId, actor, false);
-    const user = await this.repository.findById(userId);
+    if (!mongoose.isObjectIdOrHexString(bookId)) {
+      const error = new Error('Invalid book ID');
+      error.statusCode = 400;
+      throw error;
+    }
+    const user = await this.repository.updateWishlist(userId, bookId, '$pull');
     if (!user) throw userNotFound();
-    user.wishlist = user.wishlist.filter((id) => id.toString() !== bookId);
-    await this.repository.save(user);
     return user.wishlist;
   }
 }

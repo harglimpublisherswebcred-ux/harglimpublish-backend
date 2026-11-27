@@ -8,10 +8,7 @@ servers:
     url: "http://localhost:5000"
     description: Development
   -
-    url: "https://staging.example.com"
-    description: Staging
-  -
-    url: "https://api.example.com"
+    url: "https://harglimpublish-backend.onrender.com"
     description: Production
 tags:
   -
@@ -466,38 +463,21 @@ paths:
                   email: "user@example.com"
                   password: "StrongPass123!"
       responses:
-        200:
+        201:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/AuthCredentials"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -539,33 +519,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/AuthCredentials"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -606,33 +569,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/AuthCredentials"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -653,6 +599,8 @@ paths:
       description: "Refresh access token using refresh token or bearer fallback. Controller: authController.refreshToken. Authentication: Public/Bearer. API routes are rate limited and return standard error envelopes."
       operationId: post_api_auth_refresh
       security:
+        -
+
         -
           bearerAuth:
             []
@@ -679,33 +627,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/AuthCredentials"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -726,6 +657,8 @@ paths:
       description: "Logout and revoke refresh session. Controller: authController.logoutUser. Authentication: Public/Bearer. API routes are rate limited and return standard error envelopes."
       operationId: post_api_auth_logout
       security:
+        -
+
         -
           bearerAuth:
             []
@@ -799,8 +732,8 @@ paths:
     post:
       tags:
         - Authentication
-      summary: Request password reset token
-      description: "Request password reset token. Controller: authController.forgotPassword. Authentication: Public. API routes are rate limited and return standard error envelopes."
+      summary: Request a password reset email
+      description: "Request a password reset email. Controller: authController.forgotPassword. Authentication: Public. API routes are rate limited and return standard error envelopes. Returns the same message for known and unknown email addresses. Reset secrets are delivered by email and are never returned in production."
       operationId: post_api_auth_forgot_password
       security:
         []
@@ -829,33 +762,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required:
+                      - message
+                    properties:
+                      message:
+                        type: string
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1034,33 +955,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/AuthCredentials"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1111,33 +1015,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/AuthCredentials"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1190,33 +1077,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/AuthCredentials"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1268,33 +1138,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c100
-                      name: Ghani Reader
-                      email: "user@example.com"
-                      role: reader
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/AuthCredentials"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1408,43 +1261,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-                      -
-                        _id: 66b4f5a2a44d2c0012a9c101
-                        title: Enterprise Publishing Systems
-                        slug: enterprise-publishing-systems
-                        price: 499
-                        status: published
-                    pagination:
-                      total: 1
-                      page: 1
-                      pages: 1
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-                      -
-                        _id: 66b4f5a2a44d2c0012a9c101
-                        title: Enterprise Publishing Systems
-                        slug: enterprise-publishing-systems
-                        price: 499
-                        status: published
-                    pagination:
-                      total: 1
-                      page: 1
-                      pages: 1
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Book"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1479,43 +1310,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-                      -
-                        _id: 66b4f5a2a44d2c0012a9c101
-                        title: Enterprise Publishing Systems
-                        slug: enterprise-publishing-systems
-                        price: 499
-                        status: published
-                    pagination:
-                      total: 1
-                      page: 1
-                      pages: 1
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-                      -
-                        _id: 66b4f5a2a44d2c0012a9c101
-                        title: Enterprise Publishing Systems
-                        slug: enterprise-publishing-systems
-                        price: 499
-                        status: published
-                    pagination:
-                      total: 1
-                      page: 1
-                      pages: 1
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/Book"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1550,43 +1354,18 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-                      -
-                        _id: 66b4f5a2a44d2c0012a9c101
-                        title: Enterprise Publishing Systems
-                        slug: enterprise-publishing-systems
-                        price: 499
-                        status: published
-                    pagination:
-                      total: 1
-                      page: 1
-                      pages: 1
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-                      -
-                        _id: 66b4f5a2a44d2c0012a9c101
-                        title: Enterprise Publishing Systems
-                        slug: enterprise-publishing-systems
-                        price: 499
-                        status: published
-                    pagination:
-                      total: 1
-                      page: 1
-                      pages: 1
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Book"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -2051,43 +1830,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-                      -
-                        _id: 66b4f5a2a44d2c0012a9c101
-                        title: Enterprise Publishing Systems
-                        slug: enterprise-publishing-systems
-                        price: 499
-                        status: published
-                    pagination:
-                      total: 1
-                      page: 1
-                      pages: 1
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-                      -
-                        _id: 66b4f5a2a44d2c0012a9c101
-                        title: Enterprise Publishing Systems
-                        slug: enterprise-publishing-systems
-                        price: 499
-                        status: published
-                    pagination:
-                      total: 1
-                      page: 1
-                      pages: 1
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Book"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -2388,14 +2145,21 @@ paths:
       tags:
         - Orders
       summary: "Create order with payment, inventory, QR bridge"
-      description: "Create order with payment, inventory, QR bridge. Controller: orderController.createOrder. Authentication: Bearer. API routes are rate limited and return standard error envelopes. New book checkout reloads Book.mrp from the database, sets shippingPrice=0 and tax=0, and charges only the canonical MRP subtotal. Client price/tax/shipping/total fields are not trusted."
+      description: "Create order with payment, inventory, QR bridge. Controller: orderController.createOrder. Authentication: Bearer. API routes are rate limited and return standard error envelopes. Uses published books and server-side MRP, with shippingPrice and tax set to zero. Reuse Idempotency-Key and the same body for retries. A changed body returns 409 CHECKOUT_IDEMPOTENCY_CONFLICT."
       operationId: post_api_orders
       security:
         -
           bearerAuth:
             []
       parameters:
-        []
+        -
+          in: header
+          name: Idempotency-Key
+          required: false
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9._:-]{1,128}$"
+          description: Reuse the same key and request body to retry for the same authenticated account. A different body returns 409.
       requestBody:
         required: true
         content:
@@ -2420,42 +2184,39 @@ paths:
                     country: India
                   paymentMethod: UPI
       responses:
-        200:
+        201:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c120
-                      orderNumber: HM-20260710-0001
-                      totalPrice: 998
-                      isPaid: false
-                      paymentMethod: UPI
-                      payment: 66b4f5a2a44d2c0012a9c130
-                      qrCodeDataUrl: "data:image/png;base64,..."
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-                      _id: 66b4f5a2a44d2c0012a9c120
-                      orderNumber: HM-20260710-0001
-                      totalPrice: 998
-                      isPaid: false
-                      paymentMethod: UPI
-                      payment: 66b4f5a2a44d2c0012a9c130
-                      qrCodeDataUrl: "data:image/png;base64,..."
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required:
+                      - order
+                      - payment
+                    properties:
+                      order:
+                        $ref: "#/components/schemas/Order"
+                      payment:
+                        type: object
+                        required:
+                          - amount
+                        properties:
+                          upiUrl:
+                            type: string
+                          qrCodeDataUrl:
+                            type: string
+                          amount:
+                            type: number
+                            description: INR
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -2464,6 +2225,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
@@ -2601,6 +2364,51 @@ paths:
                       paymentMethod: UPI
                       payment: 66b4f5a2a44d2c0012a9c130
                       qrCodeDataUrl: "data:image/png;base64,..."
+        400:
+          $ref: "#/components/responses/BadRequest"
+        401:
+          $ref: "#/components/responses/Unauthorized"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        429:
+          $ref: "#/components/responses/RateLimited"
+        500:
+          $ref: "#/components/responses/InternalServerError"
+    get:
+      tags:
+        - Orders
+      summary: Get an owned order by ID
+      description: "Get an owned order by ID. Controller: orderController.getOrder. Authentication: Bearer. API routes are rate limited and return standard error envelopes. Order owner or admin."
+      operationId: get_api_orders_id
+      security:
+        -
+          bearerAuth:
+            []
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/Order"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -2751,11 +2559,13 @@ paths:
     get:
       tags:
         - Orders
-      summary: Track order by order number
-      description: "Track order by order number. Controller: orderController.trackOrder. Authentication: Public. API routes are rate limited and return standard error envelopes."
+      summary: Track an owned order by order number
+      description: "Track an owned order by order number. Controller: orderController.trackOrder. Authentication: Bearer. API routes are rate limited and return standard error envelopes. Order owner or admin. Unauthenticated callers receive 401. Other authenticated users receive 404."
       operationId: get_api_orders_track_orderNumber
       security:
-        []
+        -
+          bearerAuth:
+            []
       parameters:
         -
           name: orderNumber
@@ -2866,12 +2676,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        413:
+          description: File exceeds the configured upload limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+        502:
+          description: Upload provider rejected the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         503:
           $ref: "#/components/responses/ServiceUnavailable"
+        504:
+          description: Upload provider timed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/uploads/document:
     post:
       tags:
@@ -2926,12 +2754,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        413:
+          description: File exceeds the configured upload limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+        502:
+          description: Upload provider rejected the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         503:
           $ref: "#/components/responses/ServiceUnavailable"
+        504:
+          description: Upload provider timed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/users/me:
     get:
       tags:
@@ -4491,8 +4337,8 @@ paths:
     get:
       tags:
         - Users
-      summary: Get user wishlist
-      description: "Get user wishlist. Controller: userController.getUserWishlist. Authentication: Bearer. API routes are rate limited and return standard error envelopes."
+      summary: List own wishlist books
+      description: "List own wishlist books. Controller: userController.getUserWishlist. Authentication: Bearer. API routes are rate limited and return standard error envelopes. Account owner only. Defaults to 100 books per page, with a maximum of 100."
       operationId: get_api_users_id_wishlist
       security:
         -
@@ -4505,31 +4351,80 @@ paths:
           required: true
           schema:
             type: string
+        -
+          name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+        -
+          name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - newest
+              - oldest
+              - title
+              - -title
+            default: newest
+        -
+          name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - digital
+              - ebook
+              - audiobook
+              - paperback
+              - hardcover
       responses:
         200:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Book"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -4611,8 +4506,8 @@ paths:
     get:
       tags:
         - Users
-      summary: Get user library
-      description: "Get user library. Controller: userController.getUserLibrary. Authentication: Bearer. API routes are rate limited and return standard error envelopes."
+      summary: List own library books
+      description: "List own library books. Controller: userController.getUserLibrary. Authentication: Bearer. API routes are rate limited and return standard error envelopes. Account owner only. Defaults to 100 books per page, with a maximum of 100."
       operationId: get_api_users_id_library
       security:
         -
@@ -4625,31 +4520,80 @@ paths:
           required: true
           schema:
             type: string
+        -
+          name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+        -
+          name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - newest
+              - oldest
+              - title
+              - -title
+            default: newest
+        -
+          name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - digital
+              - ebook
+              - audiobook
+              - paperback
+              - hardcover
       responses:
         200:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Book"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -4727,8 +4671,8 @@ paths:
     get:
       tags:
         - Authors
-      summary: List authors
-      description: "List authors. Controller: authorController.getAuthors. Authentication: Public. API routes are rate limited and return standard error envelopes."
+      summary: List active authors
+      description: "List active authors. Controller: authorController.getAuthors. Authentication: Public. API routes are rate limited and return standard error envelopes."
       operationId: get_api_authors
       security:
         []
@@ -4750,31 +4694,39 @@ paths:
             minimum: 1
             maximum: 100
             default: 10
+        -
+          name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: search
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         200:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PublicAuthor"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -4809,25 +4761,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/PublicAuthor"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -5056,25 +4999,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Book"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -5618,6 +5557,98 @@ paths:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+  /api/authors/{id}/royalties/history:
+    get:
+      tags:
+        - Author Dashboard
+      summary: Get sales royalty history for an authorized author
+      description: "Get sales royalty history for an authorized author. Controller: authorController.getAuthorRoyaltiesHistory. Authentication: Bearer (Author Dashboard). API routes are rate limited and return standard error envelopes. Existing author history alias. Publisher statements use /api/authors/me/manual-royalties."
+      operationId: get_api_authors_id_royalties_history
+      security:
+        -
+          bearerAuth:
+            []
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        -
+          name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        -
+          name: bookId
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        -
+          name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        200:
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiSuccess"
+              examples:
+                success:
+                  value:
+                    success: true
+                    data:
+
+        201:
+          description: Created successfully where applicable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiSuccess"
+              examples:
+                created:
+                  value:
+                    success: true
+                    data:
+
+        400:
+          $ref: "#/components/responses/BadRequest"
+        401:
+          $ref: "#/components/responses/Unauthorized"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        429:
+          $ref: "#/components/responses/RateLimited"
+        500:
+          $ref: "#/components/responses/InternalServerError"
   /api/authors/me/books:
     get:
       tags:
@@ -5671,25 +5702,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Book"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -5732,30 +5759,26 @@ paths:
                   pages: 240
                   format: paperback
       responses:
-        200:
+        201:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required:
+                      - book
+                    properties:
+                      book:
+                        $ref: "#/components/schemas/Book"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -5792,25 +5815,27 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required:
+                      - book
+                    properties:
+                      book:
+                        $ref: "#/components/schemas/Book"
+                      publishingStatus:
+                        type: string
+                      latestPublishRequest:
+                        type:
+                          - object
+                          - null
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -5859,25 +5884,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required:
+                      - book
+                    properties:
+                      book:
+                        $ref: "#/components/schemas/Book"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -5949,7 +5970,7 @@ paths:
       tags:
         - Author Publishing
       summary: Submit author book for editorial review
-      description: "Submit author book for editorial review. Controller: authorBookController.submitBookForReview. Authentication: Author. API routes are rate limited and return standard error envelopes. packageId is required and must reference an active publishing package."
+      description: "Submit author book for editorial review. Controller: authorBookController.submitBookForReview. Authentication: Author. API routes are rate limited and return standard error envelopes. packageId must reference an active package. When terms enforcement is enabled, 403 PUBLISHING_TERMS_ACCEPTANCE_REQUIRED requires current acceptance and 409 PUBLISHING_TERMS_VERSION_CONFLICT requires publication of a new version."
       operationId: post_api_authors_me_books_bookId_submit
       security:
         -
@@ -6009,10 +6030,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+        503:
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/authors/me/uploads/document:
     post:
       tags:
@@ -6065,10 +6090,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        413:
+          description: File exceeds the configured upload limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+        502:
+          description: Upload provider rejected the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        503:
+          $ref: "#/components/responses/ServiceUnavailable"
+        504:
+          description: Upload provider timed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/authors/me/uploads/image:
     post:
       tags:
@@ -6121,10 +6166,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        413:
+          description: File exceeds the configured upload limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+        502:
+          description: Upload provider rejected the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        503:
+          $ref: "#/components/responses/ServiceUnavailable"
+        504:
+          description: Upload provider timed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/uploads/publishing-document:
     post:
       tags:
@@ -6179,12 +6244,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        413:
+          description: File exceeds the configured upload limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+        502:
+          description: Upload provider rejected the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         503:
           $ref: "#/components/responses/ServiceUnavailable"
+        504:
+          description: Upload provider timed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/uploads/publishing-image:
     post:
       tags:
@@ -6239,12 +6322,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        413:
+          description: File exceeds the configured upload limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+        502:
+          description: Upload provider rejected the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         503:
           $ref: "#/components/responses/ServiceUnavailable"
+        504:
+          description: Upload provider timed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/publish-requests:
     post:
       tags:
@@ -6306,10 +6407,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+        503:
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/publishing-terms:
     get:
       tags:
@@ -6327,25 +6432,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/PublishingTermsConfiguration"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -6379,25 +6475,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/PublishingTermsStatus"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -6432,30 +6519,21 @@ paths:
             schema:
               $ref: "#/components/schemas/PublishingTermsAcceptanceRequest"
       responses:
-        200:
+        201:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/PublishingTermsAcceptance"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -6527,6 +6605,56 @@ paths:
       summary: Admin analytics summary
       description: "Admin analytics summary. Controller: adminController.getAdminAnalytics. Authentication: Admin. API routes are rate limited and return standard error envelopes."
       operationId: get_api_admin_analytics
+      security:
+        -
+          bearerAuth:
+            []
+      parameters:
+        []
+      responses:
+        200:
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiSuccess"
+              examples:
+                success:
+                  value:
+                    success: true
+                    data:
+
+        201:
+          description: Created successfully where applicable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiSuccess"
+              examples:
+                created:
+                  value:
+                    success: true
+                    data:
+
+        400:
+          $ref: "#/components/responses/BadRequest"
+        401:
+          $ref: "#/components/responses/Unauthorized"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        429:
+          $ref: "#/components/responses/RateLimited"
+        500:
+          $ref: "#/components/responses/InternalServerError"
+  /api/admin/stats:
+    get:
+      tags:
+        - Admin Core
+      summary: Admin analytics compatibility alias
+      description: "Admin analytics compatibility alias. Controller: adminController.getAdminAnalytics. Authentication: Admin. API routes are rate limited and return standard error envelopes."
+      operationId: get_api_admin_stats
       security:
         -
           bearerAuth:
@@ -6726,6 +6854,256 @@ paths:
                     success: true
                     data:
 
+        400:
+          $ref: "#/components/responses/BadRequest"
+        401:
+          $ref: "#/components/responses/Unauthorized"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        429:
+          $ref: "#/components/responses/RateLimited"
+        500:
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      tags:
+        - Books
+      summary: Create a book review by book ID
+      description: "Create a book review by book ID. Controller: reviewController.createReview. Authentication: Bearer. API routes are rate limited and return standard error envelopes. Send book or bookId, rating and comment. The book-slug review route is also supported."
+      operationId: post_api_reviews
+      security:
+        -
+          bearerAuth:
+            []
+      parameters:
+        []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequest"
+            examples:
+              default:
+                summary: ReviewRequest example
+                value:
+                  type: object
+                  properties:
+                    book:
+                      type: string
+                    rating:
+                      type: integer
+                      minimum: 1
+                      maximum: 5
+                    comment:
+                      type: string
+      responses:
+        200:
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiSuccess"
+              examples:
+                success:
+                  value:
+                    success: true
+                    data:
+                      -
+                        _id: 66b4f5a2a44d2c0012a9c101
+                        title: Enterprise Publishing Systems
+                        slug: enterprise-publishing-systems
+                        price: 499
+                        status: published
+                    pagination:
+                      total: 1
+                      page: 1
+                      pages: 1
+        201:
+          description: Created successfully where applicable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiSuccess"
+              examples:
+                created:
+                  value:
+                    success: true
+                    data:
+                      -
+                        _id: 66b4f5a2a44d2c0012a9c101
+                        title: Enterprise Publishing Systems
+                        slug: enterprise-publishing-systems
+                        price: 499
+                        status: published
+                    pagination:
+                      total: 1
+                      page: 1
+                      pages: 1
+        400:
+          $ref: "#/components/responses/BadRequest"
+        401:
+          $ref: "#/components/responses/Unauthorized"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        429:
+          $ref: "#/components/responses/RateLimited"
+        500:
+          $ref: "#/components/responses/InternalServerError"
+  /api/reviews/{id}:
+    put:
+      tags:
+        - Books
+      summary: Update an owned review by ID
+      description: "Update an owned review by ID. Controller: reviewController.updateReview. Authentication: Bearer. API routes are rate limited and return standard error envelopes."
+      operationId: put_api_reviews_id
+      security:
+        -
+          bearerAuth:
+            []
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewUpdateRequest"
+            examples:
+              default:
+                summary: ReviewUpdateRequest example
+                value:
+                  type: object
+                  properties:
+                    rating:
+                      type: integer
+                      minimum: 1
+                      maximum: 5
+                    comment:
+                      type: string
+      responses:
+        200:
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiSuccess"
+              examples:
+                success:
+                  value:
+                    success: true
+                    data:
+                      -
+                        _id: 66b4f5a2a44d2c0012a9c101
+                        title: Enterprise Publishing Systems
+                        slug: enterprise-publishing-systems
+                        price: 499
+                        status: published
+                    pagination:
+                      total: 1
+                      page: 1
+                      pages: 1
+        201:
+          description: Created successfully where applicable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiSuccess"
+              examples:
+                created:
+                  value:
+                    success: true
+                    data:
+                      -
+                        _id: 66b4f5a2a44d2c0012a9c101
+                        title: Enterprise Publishing Systems
+                        slug: enterprise-publishing-systems
+                        price: 499
+                        status: published
+                    pagination:
+                      total: 1
+                      page: 1
+                      pages: 1
+        400:
+          $ref: "#/components/responses/BadRequest"
+        401:
+          $ref: "#/components/responses/Unauthorized"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        429:
+          $ref: "#/components/responses/RateLimited"
+        500:
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      tags:
+        - Books
+      summary: Delete a review by ID
+      description: "Delete a review by ID. Controller: reviewController.deleteReview. Authentication: Bearer. API routes are rate limited and return standard error envelopes. Review owner or administrator."
+      operationId: delete_api_reviews_id
+      security:
+        -
+          bearerAuth:
+            []
+      parameters:
+        -
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiSuccess"
+              examples:
+                success:
+                  value:
+                    success: true
+                    data:
+                      -
+                        _id: 66b4f5a2a44d2c0012a9c101
+                        title: Enterprise Publishing Systems
+                        slug: enterprise-publishing-systems
+                        price: 499
+                        status: published
+                    pagination:
+                      total: 1
+                      page: 1
+                      pages: 1
+        201:
+          description: Created successfully where applicable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiSuccess"
+              examples:
+                created:
+                  value:
+                    success: true
+                    data:
+                      -
+                        _id: 66b4f5a2a44d2c0012a9c101
+                        title: Enterprise Publishing Systems
+                        slug: enterprise-publishing-systems
+                        price: 499
+                        status: published
+                    pagination:
+                      total: 1
+                      page: 1
+                      pages: 1
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -7183,10 +7561,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        413:
+          description: File exceeds the configured upload limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+        502:
+          description: Upload provider rejected the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        503:
+          $ref: "#/components/responses/ServiceUnavailable"
+        504:
+          description: Upload provider timed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/admin/spotlights/{id}:
     patch:
       tags:
@@ -7244,10 +7642,30 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        413:
+          description: File exceeds the configured upload limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
           $ref: "#/components/responses/InternalServerError"
+        502:
+          description: Upload provider rejected the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        503:
+          $ref: "#/components/responses/ServiceUnavailable"
+        504:
+          description: Upload provider timed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
     delete:
       tags:
         - Admin Spotlights
@@ -9324,25 +9742,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Book"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -9392,30 +9806,21 @@ paths:
                   pages: 320
                   format: paperback
       responses:
-        200:
+        201:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/Book"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -9452,25 +9857,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/Book"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -9521,25 +9917,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/Book"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -10948,37 +11335,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-                      items:
-                        []
-                      pagination:
-                        total: 0
-                        page: 1
-                        limit: 20
-                        pages: 0
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-                      items:
-                        []
-                      pagination:
-                        total: 0
-                        page: 1
-                        limit: 20
-                        pages: 0
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/RuntimeMetrics"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -13162,27 +13528,18 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-                      shipmentNumber: SHP-202607-000001
-                      status: CREATED
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-                      shipmentNumber: SHP-202607-000001
-                      status: CREATED
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CourierCapability"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -14616,7 +14973,7 @@ paths:
       tags:
         - Manual Royalties
       summary: Record an informational publisher royalty statement
-      description: "Record an informational publisher royalty statement. Controller: manualRoyaltyController.createStatement. Authentication: Admin. API routes are rate limited and return standard error envelopes. Informational only; does not affect balances, settlements, or payouts. Idempotency-Key is recommended for safe retries."
+      description: "Record an informational publisher royalty statement. Controller: manualRoyaltyController.createStatement. Authentication: Admin. API routes are rate limited and return standard error envelopes. Informational only; does not affect balances, settlements, or payouts. Reusing an idempotency key with a different payload returns 409 MANUAL_ROYALTY_IDEMPOTENCY_CONFLICT."
       operationId: post_api_admin_manual_royalties
       security:
         -
@@ -14624,12 +14981,13 @@ paths:
             []
       parameters:
         -
-          name: Idempotency-Key
           in: header
+          name: Idempotency-Key
           required: false
           schema:
             type: string
-            maxLength: 128
+            pattern: "^[A-Za-z0-9._:-]{1,128}$"
+          description: Reuse the same key and request body to retry for the same authenticated account. A different body returns 409.
       requestBody:
         required: true
         content:
@@ -14637,30 +14995,21 @@ paths:
             schema:
               $ref: "#/components/schemas/ManualRoyaltyCreateRequest"
       responses:
-        200:
+        201:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/ManualRoyaltyStatement"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -14698,6 +15047,9 @@ paths:
           required: false
           schema:
             type: string
+            enum:
+              - RECORDED
+              - VOID
         -
           name: page
           in: query
@@ -14735,25 +15087,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ManualRoyaltyStatement"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -14762,8 +15110,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
-        409:
-          $ref: "#/components/responses/Conflict"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
@@ -14792,25 +15138,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/ManualRoyaltyStatement"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -14819,8 +15156,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
-        409:
-          $ref: "#/components/responses/Conflict"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
@@ -14855,25 +15190,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/ManualRoyaltyStatement"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -14882,8 +15208,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
-        409:
-          $ref: "#/components/responses/Conflict"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
@@ -14917,31 +15241,41 @@ paths:
             minimum: 1
             maximum: 100
             default: 10
+        -
+          name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        -
+          name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
       responses:
         200:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ManualRoyaltyStatement"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -14950,8 +15284,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
-        409:
-          $ref: "#/components/responses/Conflict"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
@@ -15507,7 +15839,7 @@ components:
             - error
         error:
           type: string
-          description: Stable machine-readable error code when available.
+          description: Machine-readable domain error code when available.
         message:
           type: string
         stack:
@@ -15538,6 +15870,43 @@ components:
         updatedAt:
           type: string
           format: date-time
+    AuthCredentials:
+      type: object
+      required:
+        - token
+        - refreshToken
+        - refreshTokenExpiresAt
+        - user
+      properties:
+        token:
+          type: string
+          description: Bearer access JWT.
+        refreshToken:
+          type: string
+          description: Opaque single-use refresh token.
+        refreshTokenExpiresAt:
+          type: string
+          format: date-time
+        user:
+          $ref: "#/components/schemas/User"
+    PublicAuthor:
+      type: object
+      required:
+        - _id
+        - name
+      properties:
+        _id:
+          type: string
+        name:
+          type: string
+        bio:
+          type: string
+        profilePicture:
+          type: string
+        bookCount:
+          type: integer
+          minimum: 0
+          description: Included in directory results.
     Category:
       type: object
       properties:
@@ -15806,6 +16175,11 @@ components:
           type: boolean
         isbn:
           type: string
+        language:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Optional Unicode language name. Omit to preserve an existing or unknown value.
         pages:
           type: integer
         format:
@@ -15815,11 +16189,6 @@ components:
             - paperback
             - ebook
             - audiobook
-        language:
-          type: string
-          minLength: 1
-          maxLength: 80
-          description: Optional canonical language name. Unicode is supported.
         createdAt:
           type: string
           format: date-time
@@ -15840,6 +16209,14 @@ components:
           minimum: 1
         price:
           type: number
+        format:
+          type: string
+          enum:
+            - paperback
+            - hardcover
+            - ebook
+            - audiobook
+          description: Edition at checkout when recorded.
         royaltyPercentage:
           type: number
           minimum: 0
@@ -16352,8 +16729,7 @@ components:
           type:
             - string
             - null
-          format: uri
-          description: Send null or an empty string to clear.
+          description: Image URL returned by an upload to the configured Cloudinary account. Send null or an empty string to clear.
         profileImage:
           type:
             - string
@@ -16423,13 +16799,14 @@ components:
           format: uri
         isbn:
           type: string
-        pages:
-          type: integer
-          minimum: 1
         language:
           type: string
           minLength: 1
           maxLength: 80
+          description: Optional Unicode language name. Omit to preserve an existing or unknown value.
+        pages:
+          type: integer
+          minimum: 1
     AuthorBookUpdateRequest:
       type: object
       properties:
@@ -16460,13 +16837,14 @@ components:
           format: uri
         isbn:
           type: string
-        pages:
-          type: integer
-          minimum: 1
         language:
           type: string
           minLength: 1
           maxLength: 80
+          description: Optional Unicode language name. Omit to preserve an existing or unknown value.
+        pages:
+          type: integer
+          minimum: 1
     AdminBookCreateRequest:
       type: object
       description: "Admin book creation payload. slug is server-owned, generated from title, URL-safe, and unique. Frontend should not send slug. Book.mrp is canonical; price is a temporary compatibility alias."
@@ -16537,6 +16915,11 @@ components:
           type: boolean
         isbn:
           type: string
+        language:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Optional Unicode language name. Omit to preserve an existing or unknown value.
         pages:
           type: integer
           minimum: 1
@@ -16548,10 +16931,6 @@ components:
             - ebook
             - audiobook
           default: paperback
-        language:
-          type: string
-          minLength: 1
-          maxLength: 80
     AdminBookUpdateRequest:
       type: object
       description: Admin book update payload. slug is stable after creation and remains server-owned. Title updates do not regenerate slug.
@@ -16611,6 +16990,11 @@ components:
           type: boolean
         isbn:
           type: string
+        language:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Optional Unicode language name. Omit to preserve an existing or unknown value.
         pages:
           type: integer
           minimum: 1
@@ -16621,10 +17005,6 @@ components:
             - paperback
             - ebook
             - audiobook
-        language:
-          type: string
-          minLength: 1
-          maxLength: 80
     BookCreateRequest:
       type: object
       description: Backward-compatible alias for AdminBookCreateRequest. New docs should prefer AdminBookCreateRequest or AuthorBookCreateRequest.
@@ -16855,10 +17235,224 @@ components:
         version:
           type: string
           description: Exact current version returned by GET /api/publishing-terms.
+    PublishingTermsConfiguration:
+      type: object
+      required:
+        - currentVersion
+        - effectiveAt
+        - enforcementEnabled
+        - sections
+        - authorGuidelinesText
+      properties:
+        currentVersion:
+          type:
+            - string
+            - null
+        effectiveAt:
+          type:
+            - string
+            - null
+          format: date-time
+        enforcementEnabled:
+          type: boolean
+        sections:
+          type: array
+          items:
+            type: object
+            required:
+              - title
+              - content
+            properties:
+              title:
+                type: string
+              content:
+                type: string
+        authorGuidelinesText:
+          type: string
+    PublishingTermsStatus:
+      type: object
+      required:
+        - currentVersion
+        - effectiveAt
+        - enforcementEnabled
+        - accepted
+        - requiresAcceptance
+        - acceptedVersion
+        - acceptedAt
+      properties:
+        currentVersion:
+          type:
+            - string
+            - null
+        effectiveAt:
+          type:
+            - string
+            - null
+          format: date-time
+        enforcementEnabled:
+          type: boolean
+        accepted:
+          type: boolean
+        requiresAcceptance:
+          type: boolean
+        acceptedVersion:
+          type:
+            - string
+            - null
+        acceptedAt:
+          type:
+            - string
+            - null
+          format: date-time
+    PublishingTermsAcceptance:
+      type: object
+      required:
+        - _id
+        - version
+        - acceptedAt
+      properties:
+        _id:
+          type: string
+        version:
+          type: string
+        acceptedAt:
+          type: string
+          format: date-time
+    CourierCapability:
+      type: object
+      required:
+        - provider
+        - name
+        - mode
+        - available
+        - supportsAutomaticBooking
+        - supportsManualTracking
+        - status
+      properties:
+        provider:
+          type: string
+          examples:
+            - manual
+        name:
+          type: string
+        mode:
+          type: string
+          enum:
+            - MANUAL
+            - EXTERNAL
+        available:
+          type: boolean
+        supportsAutomaticBooking:
+          type: boolean
+        supportsManualTracking:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - AVAILABLE
+            - NOT_CONFIGURED
+    RuntimeMetrics:
+      type: object
+      required:
+        - startedAt
+        - uptimeSeconds
+        - requests
+        - memoryBytes
+      properties:
+        startedAt:
+          type: string
+          format: date-time
+        uptimeSeconds:
+          type: integer
+          minimum: 0
+        requests:
+          type: object
+          required:
+            - total
+            - inFlight
+            - statusClasses
+            - sampleSize
+            - durationMs
+          properties:
+            total:
+              type: integer
+              minimum: 0
+              description: Completed requests since process start.
+            inFlight:
+              type: integer
+              minimum: 0
+            sampleSize:
+              type: integer
+              minimum: 0
+              maximum: 2000
+            statusClasses:
+              type: object
+              required:
+                - 2xx
+                - 3xx
+                - 4xx
+                - 5xx
+              properties:
+                2xx:
+                  type: integer
+                  minimum: 0
+                3xx:
+                  type: integer
+                  minimum: 0
+                4xx:
+                  type: integer
+                  minimum: 0
+                5xx:
+                  type: integer
+                  minimum: 0
+            durationMs:
+              type: object
+              description: Request durations in milliseconds.
+              required:
+                - average
+                - p50
+                - p95
+                - p99
+              properties:
+                average:
+                  type: integer
+                  minimum: 0
+                p50:
+                  type: integer
+                  minimum: 0
+                p95:
+                  type: integer
+                  minimum: 0
+                p99:
+                  type: integer
+                  minimum: 0
+        memoryBytes:
+          type: object
+          description: Process memory in bytes.
+          required:
+            - rss
+            - heapTotal
+            - heapUsed
+            - external
+          properties:
+            rss:
+              type: integer
+              minimum: 0
+            heapTotal:
+              type: integer
+              minimum: 0
+            heapUsed:
+              type: integer
+              minimum: 0
+            external:
+              type: integer
+              minimum: 0
     ReviewRequest:
       type: object
       properties:
         book:
+          type: string
+        bookId:
           type: string
         rating:
           type: integer
@@ -17434,6 +18028,14 @@ components:
           minimum: 0
     ManualRoyaltyStatement:
       type: object
+      required:
+        - _id
+        - author
+        - items
+        - totalUnits
+        - totalRoyalty
+        - currency
+        - status
       properties:
         _id:
           type: string
@@ -17444,7 +18046,14 @@ components:
             -
               $ref: "#/components/schemas/User"
         createdBy:
+          oneOf:
+            -
+              type: string
+            -
+              $ref: "#/components/schemas/User"
+        replacementFor:
           type: string
+          description: ID of the void statement this statement replaces. Admin view.
         periodStart:
           type: string
           format: date-time
@@ -17475,9 +18084,12 @@ components:
         voidedAt:
           type: string
           format: date-time
-        replacementFor:
-          type: string
-          description: Optional void statement replaced by this statement.
+        voidedBy:
+          oneOf:
+            -
+              type: string
+            -
+              $ref: "#/components/schemas/User"
         createdAt:
           type: string
           format: date-time
@@ -17492,6 +18104,10 @@ components:
       properties:
         authorId:
           type: string
+        replacementFor:
+          type: string
+          pattern: "^[0-9a-fA-F]{24}$"
+          description: Optional ID of a void statement for the same author. One recorded replacement is allowed per original.
         periodStart:
           type: string
           format: date-time
@@ -17501,13 +18117,6 @@ components:
         note:
           type: string
           maxLength: 2000
-        replacementFor:
-          type: string
-          description: Optional ObjectId of a VOID statement for the same author.
-        idempotencyKey:
-          type: string
-          maxLength: 128
-          description: Body compatibility alias; prefer the Idempotency-Key header.
         items:
           type: array
           minItems: 1
@@ -17515,17 +18124,25 @@ components:
           items:
             type: object
             required:
-              - bookTitle
               - royaltyPerBook
               - unitsSold
+            anyOf:
+              -
+                required:
+                  - bookId
+              -
+                required:
+                  - bookTitle
             properties:
               bookId:
                 type: string
               bookTitle:
                 type: string
+                description: Required for an unlinked line. For linked lines the backend uses the title from bookId.
               royaltyPerBook:
                 type: number
                 exclusiveMinimum: 0
+                multipleOf: 0.01
               unitsSold:
                 type: integer
                 minimum: 1
@@ -17676,6 +18293,10 @@ components:
           schema:
             type: string
           description: Standard rate limit policy header.
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds until the current rate-limit window ends.
         RateLimit-Policy:
           schema:
             type: string

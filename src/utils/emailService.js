@@ -1,4 +1,5 @@
 const { Resend } = require('resend');
+const { URL } = require('url');
 const logger = require('./logger');
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
@@ -19,14 +20,21 @@ const sendEmail = async ({ to, subject, html }) => {
     });
 
     if (result.error) throw new Error(result.error.message || 'Email provider rejected the request');
-    const messageId = result.data?.id || result.id;
-
-    logger.info(`Email sent to ${to}: ${messageId}`);
+    logger.info('email.sent');
     return true;
   } catch (error) {
-    logger.error(`Error sending email to ${to}: ${error.message}`);
+    logger.error('email.delivery_failed', { name: error.name });
     return false;
   }
+};
+
+const sendPasswordResetEmail = async (email, token) => {
+  const origin = process.env.PASSWORD_RESET_FRONTEND_URL || process.env.FRONTEND_URL;
+  if (!origin && process.env.NODE_ENV === 'production') return false;
+  const url = new URL(`/reset-password/${encodeURIComponent(token)}`, origin || 'http://localhost:3000');
+  if (process.env.NODE_ENV === 'production' && url.protocol !== 'https:') return false;
+  return sendEmail({ to: email, subject: 'Reset your Harglim Publishers password',
+    html: `<p><a href="${url.href}">Reset your password</a>. This link expires in 10 minutes.</p><p>You can ignore this message if you did not request a password reset.</p>` });
 };
 
 const sendWelcomeEmail = async (user) => {
@@ -87,5 +95,6 @@ module.exports = {
   sendWelcomeEmail,
   sendOrderConfirmation,
   sendPublishRequestUpdate,
+  sendPasswordResetEmail,
   sendAuthorInviteEmail
 };

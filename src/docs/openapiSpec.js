@@ -1,5 +1,9 @@
 const { endpointInventory } = require('./apiInventory');
 const { EVENT_CATALOG } = require('../events/eventCatalog');
+const { MAX_BOOK_LANGUAGE_LENGTH } = require('../utils/bookLanguage');
+
+const languageProperty = { type: 'string', minLength: 1, maxLength: MAX_BOOK_LANGUAGE_LENGTH,
+  description: 'Optional Unicode language name. Omit to preserve an existing or unknown value.' };
 
 const successExample = {
   success: true,
@@ -70,7 +74,7 @@ const schemas = {
     properties: {
       success: { type: 'boolean', examples: [false] },
       status: { type: 'string', examples: ['error'] },
-      error: { type: 'string', description: 'Stable machine-readable error code when available.' },
+      error: { type: 'string', description: 'Machine-readable domain error code when available.' },
       message: { type: 'string' },
       stack: { type: 'string', description: 'Development only.' }
     }
@@ -85,6 +89,24 @@ const schemas = {
       profilePicture: { type: 'string' },
       createdAt: { type: 'string', format: 'date-time' },
       updatedAt: { type: 'string', format: 'date-time' }
+    }
+  },
+  AuthCredentials: {
+    type: 'object',
+    required: ['token', 'refreshToken', 'refreshTokenExpiresAt', 'user'],
+    properties: {
+      token: { type: 'string', description: 'Bearer access JWT.' },
+      refreshToken: { type: 'string', description: 'Opaque single-use refresh token.' },
+      refreshTokenExpiresAt: { type: 'string', format: 'date-time' },
+      user: { $ref: '#/components/schemas/User' }
+    }
+  },
+  PublicAuthor: {
+    type: 'object',
+    required: ['_id', 'name'],
+    properties: {
+      _id: { type: 'string' }, name: { type: 'string' }, bio: { type: 'string' },
+      profilePicture: { type: 'string' }, bookCount: { type: 'integer', minimum: 0, description: 'Included in directory results.' }
     }
   },
   Category: {
@@ -173,9 +195,9 @@ const schemas = {
       isFeatured: { type: 'boolean' },
       isNewRelease: { type: 'boolean' },
       isbn: { type: 'string' },
+      language: languageProperty,
       pages: { type: 'integer' },
       format: { type: 'string', enum: ['hardcover', 'paperback', 'ebook', 'audiobook'] },
-      language: { type: 'string', minLength: 1, maxLength: 80, description: 'Optional canonical language name. Unicode is supported.' },
       createdAt: { type: 'string', format: 'date-time' },
       updatedAt: { type: 'string', format: 'date-time' }
     }
@@ -186,6 +208,7 @@ const schemas = {
       book: { oneOf: [{ type: 'string' }, { $ref: '#/components/schemas/Book' }] },
       quantity: { type: 'integer', minimum: 1 },
       price: { type: 'number' },
+      format: { type: 'string', enum: ['paperback', 'hardcover', 'ebook', 'audiobook'], description: 'Edition at checkout when recorded.' },
       royaltyPercentage: { type: 'number', minimum: 0, maximum: 100 },
       royaltyPerCopySnapshot: { type: 'number', minimum: 0 },
       printingCostSnapshot: { type: 'number', minimum: 0 },
@@ -490,7 +513,7 @@ const schemas = {
     properties: {
       name: { type: 'string' },
       bio: { type: 'string', maxLength: 2000 },
-      profilePicture: { type: ['string', 'null'], format: 'uri', description: 'Send null or an empty string to clear.' },
+      profilePicture: { type: ['string', 'null'], description: 'Image URL returned by an upload to the configured Cloudinary account. Send null or an empty string to clear.' },
       profileImage: { type: ['string', 'null'], format: 'uri', description: 'Compatibility alias for profilePicture; send null or an empty string to clear.' }
     }
   },
@@ -534,8 +557,8 @@ const schemas = {
       format: { type: 'string', enum: ['hardcover', 'paperback', 'ebook', 'audiobook'], default: 'paperback' },
       coverImage: { type: 'string', format: 'uri' },
       isbn: { type: 'string' },
-      pages: { type: 'integer', minimum: 1 },
-      language: { type: 'string', minLength: 1, maxLength: 80 }
+      language: languageProperty,
+      pages: { type: 'integer', minimum: 1 }
     }
   },
   AuthorBookUpdateRequest: {
@@ -549,8 +572,8 @@ const schemas = {
       format: { type: 'string', enum: ['hardcover', 'paperback', 'ebook', 'audiobook'] },
       coverImage: { type: 'string', format: 'uri' },
       isbn: { type: 'string' },
-      pages: { type: 'integer', minimum: 1 },
-      language: { type: 'string', minLength: 1, maxLength: 80 }
+      language: languageProperty,
+      pages: { type: 'integer', minimum: 1 }
     }
   },
   AdminBookCreateRequest: {
@@ -577,9 +600,9 @@ const schemas = {
       isFeatured: { type: 'boolean' },
       isNewRelease: { type: 'boolean' },
       isbn: { type: 'string' },
+      language: languageProperty,
       pages: { type: 'integer', minimum: 1 },
-      format: { type: 'string', enum: ['hardcover', 'paperback', 'ebook', 'audiobook'], default: 'paperback' },
-      language: { type: 'string', minLength: 1, maxLength: 80 }
+      format: { type: 'string', enum: ['hardcover', 'paperback', 'ebook', 'audiobook'], default: 'paperback' }
     }
   },
   AdminBookUpdateRequest: {
@@ -605,9 +628,9 @@ const schemas = {
       isFeatured: { type: 'boolean' },
       isNewRelease: { type: 'boolean' },
       isbn: { type: 'string' },
+      language: languageProperty,
       pages: { type: 'integer', minimum: 1 },
-      format: { type: 'string', enum: ['hardcover', 'paperback', 'ebook', 'audiobook'] },
-      language: { type: 'string', minLength: 1, maxLength: 80 }
+      format: { type: 'string', enum: ['hardcover', 'paperback', 'ebook', 'audiobook'] }
     }
   },
   BookCreateRequest: {
@@ -750,9 +773,67 @@ const schemas = {
       version: { type: 'string', description: 'Exact current version returned by GET /api/publishing-terms.' }
     }
   },
+  PublishingTermsConfiguration: {
+    type: 'object',
+    required: ['currentVersion', 'effectiveAt', 'enforcementEnabled', 'sections', 'authorGuidelinesText'],
+    properties: {
+      currentVersion: { type: ['string', 'null'] },
+      effectiveAt: { type: ['string', 'null'], format: 'date-time' },
+      enforcementEnabled: { type: 'boolean' },
+      sections: { type: 'array', items: { type: 'object', required: ['title', 'content'],
+        properties: { title: { type: 'string' }, content: { type: 'string' } } } },
+      authorGuidelinesText: { type: 'string' }
+    }
+  },
+  PublishingTermsStatus: {
+    type: 'object',
+    required: ['currentVersion', 'effectiveAt', 'enforcementEnabled', 'accepted', 'requiresAcceptance', 'acceptedVersion', 'acceptedAt'],
+    properties: {
+      currentVersion: { type: ['string', 'null'] },
+      effectiveAt: { type: ['string', 'null'], format: 'date-time' },
+      enforcementEnabled: { type: 'boolean' },
+      accepted: { type: 'boolean' },
+      requiresAcceptance: { type: 'boolean' },
+      acceptedVersion: { type: ['string', 'null'] },
+      acceptedAt: { type: ['string', 'null'], format: 'date-time' }
+    }
+  },
+  PublishingTermsAcceptance: {
+    type: 'object', required: ['_id', 'version', 'acceptedAt'],
+    properties: { _id: { type: 'string' }, version: { type: 'string' }, acceptedAt: { type: 'string', format: 'date-time' } }
+  },
+  CourierCapability: {
+    type: 'object',
+    required: ['provider', 'name', 'mode', 'available', 'supportsAutomaticBooking', 'supportsManualTracking', 'status'],
+    properties: {
+      provider: { type: 'string', examples: ['manual'] }, name: { type: 'string' },
+      mode: { type: 'string', enum: ['MANUAL', 'EXTERNAL'] }, available: { type: 'boolean' },
+      supportsAutomaticBooking: { type: 'boolean' }, supportsManualTracking: { type: 'boolean' },
+      status: { type: 'string', enum: ['AVAILABLE', 'NOT_CONFIGURED'] }
+    }
+  },
+  RuntimeMetrics: {
+    type: 'object', required: ['startedAt', 'uptimeSeconds', 'requests', 'memoryBytes'],
+    properties: {
+      startedAt: { type: 'string', format: 'date-time' }, uptimeSeconds: { type: 'integer', minimum: 0 },
+      requests: {
+        type: 'object', required: ['total', 'inFlight', 'statusClasses', 'sampleSize', 'durationMs'],
+        properties: {
+          total: { type: 'integer', minimum: 0, description: 'Completed requests since process start.' },
+          inFlight: { type: 'integer', minimum: 0 }, sampleSize: { type: 'integer', minimum: 0, maximum: 2000 },
+          statusClasses: { type: 'object', required: ['2xx', '3xx', '4xx', '5xx'],
+            properties: Object.fromEntries(['2xx', '3xx', '4xx', '5xx'].map(key => [key, { type: 'integer', minimum: 0 }])) },
+          durationMs: { type: 'object', description: 'Request durations in milliseconds.', required: ['average', 'p50', 'p95', 'p99'],
+            properties: Object.fromEntries(['average', 'p50', 'p95', 'p99'].map(key => [key, { type: 'integer', minimum: 0 }])) }
+        }
+      },
+      memoryBytes: { type: 'object', description: 'Process memory in bytes.', required: ['rss', 'heapTotal', 'heapUsed', 'external'],
+        properties: Object.fromEntries(['rss', 'heapTotal', 'heapUsed', 'external'].map(key => [key, { type: 'integer', minimum: 0 }])) }
+    }
+  },
   ReviewRequest: {
     type: 'object',
-    properties: { book: { type: 'string' }, rating: { type: 'integer', minimum: 1, maximum: 5 }, comment: { type: 'string' } }
+    properties: { book: { type: 'string' }, bookId: { type: 'string' }, rating: { type: 'integer', minimum: 1, maximum: 5 }, comment: { type: 'string' } }
   },
   ReviewCreateRequest: {
     type: 'object',
@@ -1016,10 +1097,12 @@ const schemas = {
   },
   ManualRoyaltyStatement: {
     type: 'object',
+    required: ['_id', 'author', 'items', 'totalUnits', 'totalRoyalty', 'currency', 'status'],
     properties: {
       _id: { type: 'string' },
       author: { oneOf: [{ type: 'string' }, { $ref: '#/components/schemas/User' }] },
-      createdBy: { type: 'string' },
+      createdBy: { oneOf: [{ type: 'string' }, { $ref: '#/components/schemas/User' }] },
+      replacementFor: { type: 'string', description: 'ID of the void statement this statement replaces. Admin view.' },
       periodStart: { type: 'string', format: 'date-time' },
       periodEnd: { type: 'string', format: 'date-time' },
       note: { type: 'string' },
@@ -1030,7 +1113,7 @@ const schemas = {
       status: { type: 'string', enum: ['RECORDED', 'VOID'] },
       voidReason: { type: 'string' },
       voidedAt: { type: 'string', format: 'date-time' },
-      replacementFor: { type: 'string', description: 'Optional void statement replaced by this statement.' },
+      voidedBy: { oneOf: [{ type: 'string' }, { $ref: '#/components/schemas/User' }] },
       createdAt: { type: 'string', format: 'date-time' },
       updatedAt: { type: 'string', format: 'date-time' }
     }
@@ -1040,19 +1123,19 @@ const schemas = {
     required: ['authorId', 'items'],
     properties: {
       authorId: { type: 'string' },
+      replacementFor: { type: 'string', pattern: '^[0-9a-fA-F]{24}$', description: 'Optional ID of a void statement for the same author. One recorded replacement is allowed per original.' },
       periodStart: { type: 'string', format: 'date-time' },
       periodEnd: { type: 'string', format: 'date-time' },
       note: { type: 'string', maxLength: 2000 },
-      replacementFor: { type: 'string', description: 'Optional ObjectId of a VOID statement for the same author.' },
-      idempotencyKey: { type: 'string', maxLength: 128, description: 'Body compatibility alias; prefer the Idempotency-Key header.' },
       items: {
         type: 'array', minItems: 1, maxItems: 100,
         items: {
-          type: 'object', required: ['bookTitle', 'royaltyPerBook', 'unitsSold'],
+          type: 'object', required: ['royaltyPerBook', 'unitsSold'],
+          anyOf: [{ required: ['bookId'] }, { required: ['bookTitle'] }],
           properties: {
             bookId: { type: 'string' },
-            bookTitle: { type: 'string' },
-            royaltyPerBook: { type: 'number', exclusiveMinimum: 0 },
+            bookTitle: { type: 'string', description: 'Required for an unlinked line. For linked lines the backend uses the title from bookId.' },
+            royaltyPerBook: { type: 'number', exclusiveMinimum: 0, multipleOf: 0.01 },
             unitsSold: { type: 'integer', minimum: 1 }
           }
         }
@@ -1507,15 +1590,6 @@ function queryFor(name) {
   };
 }
 
-function headerFor(name) {
-  return {
-    name,
-    in: 'header',
-    required: false,
-    schema: { type: 'string', maxLength: 128 }
-  };
-}
-
 function authHeaderFor() {
   return [];
 }
@@ -1552,8 +1626,61 @@ function requestBodyFor(endpoint) {
 }
 
 function securityFor(endpoint) {
+  if (endpoint.auth === 'Public/Bearer') return [{}, { bearerAuth: [] }];
   return endpoint.auth === 'Public' ? [] : [{ bearerAuth: [] }];
 }
+
+const ref = (name) => ({ $ref: `#/components/schemas/${name}` });
+const arrayOf = (name) => ({ type: 'array', items: ref(name) });
+const bookEnvelopeData = { type: 'object', required: ['book'], properties: { book: ref('Book') } };
+const envelope = (data, paginated = false) => ({
+  type: 'object', required: ['success', 'data', ...(paginated ? ['pagination'] : [])],
+  properties: { success: { type: 'boolean', const: true }, data, ...(paginated && { pagination: ref('Pagination') }) }
+});
+
+const successContracts = {
+  'authController.forgotPassword': [200, { type: 'object', required: ['message'], properties: { message: { type: 'string' } } }],
+  'authController.registerUser': [201, ref('AuthCredentials')],
+  'authController.loginUser': [200, ref('AuthCredentials')],
+  'authController.googleLogin': [200, ref('AuthCredentials')],
+  'authController.refreshToken': [200, ref('AuthCredentials')],
+  'authController.resetPassword': [200, ref('AuthCredentials')],
+  'authController.changePassword': [200, ref('AuthCredentials')],
+  'orderController.createOrder': [201, {
+    type: 'object', required: ['order', 'payment'],
+    properties: { order: ref('Order'), payment: { type: 'object', required: ['amount'],
+      properties: { upiUrl: { type: 'string' }, qrCodeDataUrl: { type: 'string' }, amount: { type: 'number', description: 'INR' } } } }
+  }],
+  'orderController.getOrder': [200, ref('Order')],
+  'authorController.getAuthors': [200, arrayOf('PublicAuthor'), true],
+  'authorController.getAuthorById': [200, ref('PublicAuthor')],
+  'userController.getUserLibrary': [200, arrayOf('Book'), true],
+  'userController.getUserWishlist': [200, arrayOf('Book'), true],
+  'adminOperationsController.runtimeMetricsSnapshot': [200, ref('RuntimeMetrics')],
+  'adminShipmentController.listCouriers': [200, arrayOf('CourierCapability')],
+  'publishingTermsController.getCurrentTerms': [200, ref('PublishingTermsConfiguration')],
+  'publishingTermsController.getMyTermsStatus': [200, ref('PublishingTermsStatus')],
+  'publishingTermsController.acceptCurrentTerms': [201, ref('PublishingTermsAcceptance')],
+  'manualRoyaltyController.createStatement': [201, ref('ManualRoyaltyStatement')],
+  'manualRoyaltyController.listAdminStatements': [200, arrayOf('ManualRoyaltyStatement'), true],
+  'manualRoyaltyController.getAdminStatement': [200, ref('ManualRoyaltyStatement')],
+  'manualRoyaltyController.voidStatement': [200, ref('ManualRoyaltyStatement')],
+  'manualRoyaltyController.listMyStatements': [200, arrayOf('ManualRoyaltyStatement'), true],
+  'bookController.getBooks': [200, arrayOf('Book'), true],
+  'bookController.getBookBySlug': [200, ref('Book')],
+  'bookController.getRelatedBooks': [200, arrayOf('Book')],
+  'bookController.searchBooks': [200, arrayOf('Book'), true],
+  'authorController.getAuthorBooks': [200, arrayOf('Book'), true],
+  'authorBookController.getMyBooks': [200, arrayOf('Book'), true],
+  'authorBookController.createBookDraft': [201, bookEnvelopeData],
+  'authorBookController.updateBookDraft': [200, bookEnvelopeData],
+  'authorBookController.getMyBookDetail': [200, { ...bookEnvelopeData, properties: { ...bookEnvelopeData.properties,
+    publishingStatus: { type: 'string' }, latestPublishRequest: { type: ['object', 'null'] } } }],
+  'adminController.listBooks': [200, arrayOf('Book'), true],
+  'adminController.createBook': [201, ref('Book')],
+  'adminController.getBook': [200, ref('Book')],
+  'adminController.updateBook': [200, ref('Book')],
+};
 
 function buildOpenApiSpec() {
   const paths = {};
@@ -1578,13 +1705,34 @@ function buildOpenApiSpec() {
       500: { $ref: '#/components/responses/InternalServerError' }
     };
 
-    if (endpoint.tag === 'Uploads' || endpoint.path === '/health/ready' || endpoint.path.includes('/publishing-terms')) {
+    const contract = successContracts[endpoint.controller];
+    if (contract) {
+      const [status, data, paginated] = contract;
+      delete responses[200];
+      delete responses[201];
+      responses[status] = {
+        description: 'Successful response.',
+        content: { 'application/json': { schema: envelope(data, paginated) } }
+      };
+    }
+
+    const termsSubmission = endpoint.controller === 'authorBookController.submitBookForReview'
+      || endpoint.controller === 'publishController.createPublishRequest';
+    const manualCreate = endpoint.controller === 'manualRoyaltyController.createStatement';
+    const checkout = endpoint.controller === 'orderController.createOrder';
+    const privateCollection = ['userController.getUserLibrary', 'userController.getUserWishlist'].includes(endpoint.controller);
+    const upload = endpoint.body?.startsWith('Multipart');
+    if (upload) {
+      responses[413] = { description: 'File exceeds the configured upload limit.', content: { 'application/json': { schema: ref('ApiError') } } };
+      responses[502] = { description: 'Upload provider rejected the request.', content: { 'application/json': { schema: ref('ApiError') } } };
+      responses[504] = { description: 'Upload provider timed out.', content: { 'application/json': { schema: ref('ApiError') } } };
+    }
+    if (upload || endpoint.path === '/health/ready' || endpoint.path.includes('/publishing-terms') || termsSubmission) {
       responses[503] = { $ref: '#/components/responses/ServiceUnavailable' };
     }
     if (endpoint.tag === 'Admin Categories'
       || endpoint.path.includes('/operations/payments')
-      || endpoint.path.includes('/manual-royalties')
-      || endpoint.path.endsWith('/publishing-terms/accept')) {
+      || endpoint.path.endsWith('/publishing-terms/accept') || termsSubmission || manualCreate || checkout) {
       responses[409] = { $ref: '#/components/responses/Conflict' };
     }
 
@@ -1597,8 +1745,18 @@ function buildOpenApiSpec() {
       parameters: [
         ...authHeaderFor(endpoint),
         ...(endpoint.params || []).map(parameterFor),
-        ...(endpoint.query || []).map(queryFor),
-        ...(endpoint.headers || []).map(headerFor)
+        ...(endpoint.query || []).map(name => endpoint.controller === 'manualRoyaltyController.listAdminStatements' && name === 'status'
+          ? { ...queryFor(name), schema: { type: 'string', enum: ['RECORDED', 'VOID'] } }
+          : privateCollection && name === 'limit'
+            ? { ...queryFor(name), schema: { ...queryFor(name).schema, default: 100 } }
+            : privateCollection && name === 'sort'
+              ? { ...queryFor(name), schema: { type: 'string', enum: ['newest', 'oldest', 'title', '-title'], default: 'newest' } }
+              : privateCollection && name === 'format'
+                ? { ...queryFor(name), schema: { type: 'string', enum: ['digital', 'ebook', 'audiobook', 'paperback', 'hardcover'] } }
+                : queryFor(name)),
+        ...(manualCreate || checkout ? [{ in: 'header', name: 'Idempotency-Key', required: false,
+          schema: { type: 'string', pattern: '^[A-Za-z0-9._:-]{1,128}$' },
+          description: 'Reuse the same key and request body to retry for the same authenticated account. A different body returns 409.' }] : [])
       ],
       ...(body ? { requestBody: body } : {}),
       responses
@@ -1614,8 +1772,7 @@ function buildOpenApiSpec() {
     },
     servers: [
       { url: 'http://localhost:5000', description: 'Development' },
-      { url: 'https://staging.example.com', description: 'Staging' },
-      { url: 'https://api.example.com', description: 'Production' }
+      { url: 'https://harglimpublish-backend.onrender.com', description: 'Production' }
     ],
     tags: [...new Set(endpointInventory.map((endpoint) => endpoint.tag))].map((name) => ({ name })),
     paths,
@@ -1641,6 +1798,7 @@ function buildOpenApiSpec() {
           description: 'Rate limit exceeded.',
           headers: {
             RateLimit: { schema: { type: 'string' }, description: 'Standard rate limit policy header.' },
+            'Retry-After': { schema: { type: 'integer' }, description: 'Seconds until the current rate-limit window ends.' },
             'RateLimit-Policy': { schema: { type: 'string' }, description: 'Configured rate-limit policy.' }
           },
           content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' }, examples: { rateLimited: { value: { success: false, message: 'Too many requests from this IP, please try again later.' } } } } }

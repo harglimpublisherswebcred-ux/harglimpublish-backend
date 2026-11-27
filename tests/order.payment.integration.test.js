@@ -15,6 +15,8 @@ const orderPaymentBridgeService = require('../src/services/orderPaymentBridgeSer
 const orderService = require('../src/services/orderService');
 const Order = require('../src/models/Order');
 const Book = require('../src/models/Book');
+const User = require('../src/models/User');
+const userService = require('../src/services/userService');
 const Payment = require('../src/models/Payment');
 const PaymentLedger = require('../src/models/PaymentLedger');
 const InventoryReservation = require('../src/models/InventoryReservation');
@@ -90,6 +92,7 @@ describe('Order payment bridge integration', () => {
       title: 'Production Book',
       slug: 'production-book',
       description: 'A production-ready test book',
+      status: 'published',
       author: new mongoose.Types.ObjectId(),
       category: new mongoose.Types.ObjectId(),
       price: 200,
@@ -103,7 +106,7 @@ describe('Order payment bridge integration', () => {
       body: {
         items: [{ bookId: book._id, quantity: 2 }],
         shippingAddress,
-        customerEmail: 'buyer@example.com',
+        customerEmail: 'Buyer@Example.com',
         customerPhone: '9876543210',
         paymentMethod: 'UPI'
       }
@@ -132,7 +135,7 @@ describe('Order payment bridge integration', () => {
     expect(String(body.data.order.payment)).toBe(String(payment._id));
     expect(body.data.order.items[0].price).toBe(200);
     expect(body.data.order.subtotal).toBe(400);
-    expect(body.data.order.customerEmail).toBe('buyer@example.com');
+    expect(body.data.order.customerEmail).toBe('Buyer@Example.com');
     expect(body.data.order.customerPhone).toBe('9876543210');
     expect(body.data.order.shippingAddress.email).toBe('delivery@example.com');
     expect(body.data.order.shippingAddress.phone).toBe('9876543210');
@@ -261,7 +264,7 @@ describe('Order payment bridge integration', () => {
     expect(belowThreshold.order.totalPrice).toBe(250);
   });
 
-  it('returns contact and courier details in public order tracking', async () => {
+  it('returns contact and courier details only in authorized order tracking', async () => {
     const order = await Order.create({
       orderNumber: 'HM-TRACK-1',
       user: user._id,
@@ -298,7 +301,10 @@ describe('Order payment bridge integration', () => {
       trackingHistory: [{ status: 'IN_TRANSIT', description: 'Dispatched', timestamp: new Date() }]
     });
 
-    const tracking = await orderService.trackOrder(order.orderNumber);
+    await expect(orderService.loadAuthorizedOrder('invalid-order-id', user)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(orderService.trackOrder('x'.repeat(101), user)).rejects.toMatchObject({ statusCode: 400 });
+    await expect(orderService.trackOrder(order.orderNumber, { _id: new mongoose.Types.ObjectId(), role: 'reader' })).rejects.toMatchObject({ statusCode: 404 });
+    const tracking = await orderService.trackOrder(order.orderNumber, user);
 
     expect(tracking.customerEmail).toBe('gift@example.com');
     expect(tracking.customerPhone).toBe('9000000000');
@@ -329,12 +335,53 @@ describe('Order payment bridge integration', () => {
     expect(syncedOrder.paidAt).toBeDefined();
     expect(syncedOrder.utr).toBe('UTR123456789');
     expect(syncedOrder.paymentMethod).toBe('UPI');
-    expect(syncedOrder.status).toBe('PENDING');
+    expect(syncedOrder.status).toBe('PROCESSING');
+    const repeated = await orderPaymentBridgeService.verifyOrderPayment(checkout.order._id, { userId: new mongoose.Types.ObjectId() });
+    expect(repeated._id).toEqual(syncedOrder._id);
     const updatedBook = await Book.findById(book._id).lean();
     const reservation = await InventoryReservation.findOne({ order: syncedOrder._id }).lean();
     expect(updatedBook.stock).toBe(4);
     expect(updatedBook.reservedStock).toBe(0);
     expect(reservation.status).toBe('DEDUCTED');
+  });
+
+  it('replays one keyed checkout and rejects a changed payload and invalid quantities', async () => {
+    const checkout = { user, items: [{ bookId: book._id, quantity: 1 }], shippingAddress: { ...shippingAddress, state: 'Karnataka' } };
+    const opts = { requestKey: 'checkout-integration' };
+    const first = await orderPaymentBridgeService.createOrderWithPaymentIntent(checkout, opts);
+    const replay = await orderPaymentBridgeService.createOrderWithPaymentIntent(checkout, opts);
+    expect(replay.order._id).toEqual(first.order._id);
+    expect(replay.order.shippingAddress.state).toBe('Karnataka');
+    expect(replay.payment).toEqual(first.payment);
+    expect(await Order.countDocuments()).toBe(1);
+    expect(await Payment.countDocuments()).toBe(1);
+    expect(await InventoryReservation.countDocuments()).toBe(1);
+    await expect(orderPaymentBridgeService.createOrderWithPaymentIntent({ ...checkout, items: [{ bookId: book._id, quantity: 2 }] }, opts))
+      .rejects.toMatchObject({ statusCode: 409, code: 'CHECKOUT_IDEMPOTENCY_CONFLICT' });
+    await expect(orderPaymentBridgeService.createOrderWithPaymentIntent({ ...checkout, items: [{ bookId: book._id, quantity: -1 }] }))
+      .rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('grants one owned digital edition on verification and excludes physical and unpaid items', async () => {
+    const buyer = await User.create({ name: 'Digital buyer', email: 'digital-buyer@example.com', role: 'reader' });
+    const digital = await Book.create({
+      ...book.toObject(), _id: new mongoose.Types.ObjectId(), title: 'Digital edition', slug: 'digital-edition',
+      format: 'ebook', isbn: undefined
+    });
+    const checkout = await orderPaymentBridgeService.createOrderWithPaymentIntent({
+      user: buyer, items: [{ bookId: book._id, quantity: 1 }, { bookId: digital._id, quantity: 2 }], shippingAddress
+    });
+    const ownerId = String(buyer._id);
+    const list = () => userService.getLibrary(ownerId, buyer, {});
+    expect((await list()).data).toHaveLength(0);
+    await orderPaymentBridgeService.submitOrderUTR(checkout.order._id, 'UTR-DIGITAL-001', buyer);
+    expect((await list()).data).toHaveLength(0);
+    const verifier = { userId: new mongoose.Types.ObjectId() };
+    await orderPaymentBridgeService.verifyOrderPayment(checkout.order._id, verifier);
+    await orderPaymentBridgeService.verifyOrderPayment(checkout.order._id, verifier);
+    expect((await User.findById(buyer._id)).library).toEqual([digital._id]);
+    expect((await list()).data.map(item => item._id)).toEqual([digital._id]);
+    expect(await Payment.countDocuments({ order: checkout.order._id, status: 'PAYMENT_VERIFIED' })).toBe(1);
   });
 
   it('rolls back order, payment, ledger, and stock when QR generation fails', async () => {

@@ -104,6 +104,7 @@ describe('Phase 2: Multi-Purpose Payment Foundation', () => {
       title: 'Foundation Book',
       slug: 'foundation-book',
       description: 'Test book for payment foundation',
+      status: 'published',
       author: author._id,
       category: category._id,
       mrp: 500,

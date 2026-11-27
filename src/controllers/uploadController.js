@@ -12,10 +12,9 @@ const uploadImage = async (req, res) => {
     logger.info('upload.completed', {
       requestId: req.id,
       type: 'image',
-      path: req.originalUrl,
+      path: req.path,
       durationMs: req.uploadStartedAt ? Date.now() - req.uploadStartedAt : undefined,
-      bytes: req.file.size,
-      url: req.file.path
+      bytes: req.file.size
     });
     
     res.status(200).json({
@@ -41,10 +40,9 @@ const uploadDocument = async (req, res) => {
     logger.info('upload.completed', {
       requestId: req.id,
       type: 'document',
-      path: req.originalUrl,
+      path: req.path,
       durationMs: req.uploadStartedAt ? Date.now() - req.uploadStartedAt : undefined,
-      bytes: req.file.size,
-      url: req.file.path
+      bytes: req.file.size
     });
     
     res.status(200).json({

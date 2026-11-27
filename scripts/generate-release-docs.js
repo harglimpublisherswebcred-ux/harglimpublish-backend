@@ -132,7 +132,7 @@ Related APIs: See endpoints with tag \`${e.tag}\`.
   }).join('\n');
 }
 
-function postmanCollection() {
+function postmanCollection(spec = buildOpenApiSpec()) {
   const byTag = endpointInventory.reduce((acc, endpoint) => {
     acc[endpoint.tag] = acc[endpoint.tag] || [];
     acc[endpoint.tag].push(endpoint);
@@ -146,7 +146,8 @@ function postmanCollection() {
     },
     variable: [
       { key: 'baseUrl', value: 'http://localhost:5000' },
-      { key: 'token', value: '' }
+      { key: 'token', value: '' },
+      { key: 'idempotencyKey', value: '' }
     ],
     auth: {
       type: 'bearer',
@@ -154,22 +155,46 @@ function postmanCollection() {
     },
     item: Object.entries(byTag).map(([tag, endpoints]) => ({
       name: tag,
-      item: endpoints.map((e) => ({
-        name: e.summary,
-        request: {
-          method: e.method,
-          header: e.auth === 'Public' ? [] : [{ key: 'Authorization', value: 'Bearer {{token}}' }],
-          url: {
-            raw: `{{baseUrl}}${e.path.replace(/\{([^}]+)\}/g, ':$1')}`,
-            host: ['{{baseUrl}}'],
-            path: e.path.split('/').filter(Boolean).map((part) => part.replace(/\{([^}]+)\}/g, ':$1'))
+      item: endpoints.map((e) => {
+        const operation = spec.paths[e.path][e.method.toLowerCase()];
+        const { parameters } = operation;
+        const json = operation.requestBody?.content['application/json'];
+        const multipart = operation.requestBody?.content['multipart/form-data'] && spec.components.schemas[e.body];
+        return {
+          name: e.summary,
+          request: {
+            method: e.method,
+            description: operation.description,
+            ...(e.auth === 'Public' || e.auth === 'Public/Bearer' ? { auth: { type: 'noauth' } } : {}),
+            header: parameters.filter(parameter => parameter.in === 'header').map(parameter => ({
+              key: parameter.name,
+              value: parameter.name === 'Idempotency-Key' ? '{{idempotencyKey}}' : '',
+              description: parameter.description,
+              disabled: !parameter.required
+            })),
+            url: {
+              raw: `{{baseUrl}}${e.path.replace(/\{([^}]+)\}/g, ':$1')}`,
+              host: ['{{baseUrl}}'],
+              path: e.path.split('/').filter(Boolean).map((part) => part.replace(/\{([^}]+)\}/g, ':$1')),
+              query: parameters.filter(parameter => parameter.in === 'query').map(parameter => ({
+                key: parameter.name,
+                value: String(parameter.schema?.default ?? ''),
+                disabled: !parameter.required
+              }))
+            },
+            body: multipart
+              ? { mode: 'formdata', formdata: Object.entries(multipart.properties).map(([key, field]) => ({
+                key,
+                ...(field.format === 'binary' ? { type: 'file', src: [] } : { type: 'text', value: String(field.default ?? '') }),
+                disabled: !multipart.required?.includes(key)
+              })) }
+              : json && { mode: 'raw', raw: JSON.stringify(json.examples?.default?.value ?? {}, null, 2), options: { raw: { language: 'json' } } }
           },
-          body: e.body && !e.body.startsWith('Multipart') ? { mode: 'raw', raw: '{}', options: { raw: { language: 'json' } } } : undefined
-        },
-        event: [
-          { listen: 'test', script: { exec: ['pm.test("status is not 500", function () { pm.expect(pm.response.code).to.not.eql(500); });'] } }
-        ]
-      }))
+          event: [
+            { listen: 'test', script: { exec: ['pm.test("status is not 500", function () { pm.expect(pm.response.code).to.not.eql(500); });'] } }
+          ]
+        };
+      })
     }))
   };
 }
@@ -445,7 +470,8 @@ function main() {
   const spec = buildOpenApiSpec();
   write('docs/openapi.json', JSON.stringify(spec, null, 2));
   write('docs/openapi.yaml', yamlValue(spec));
-  write('docs/postman_collection.json', JSON.stringify(postmanCollection(), null, 2));
+  write('docs/postman_collection.json', JSON.stringify(postmanCollection(spec), null, 2));
+  if (process.argv.includes('--contracts-only')) return;
 
   writeCoreDocs();
   writeSequences();

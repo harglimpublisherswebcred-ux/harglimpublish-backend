@@ -8,7 +8,7 @@ const getAuthors = async (req, res) => {
     const result = await authorService.listAuthors(req.query);
     res.json({ success: true, data: result.data, pagination: result.pagination });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }
 };
 
@@ -32,7 +32,7 @@ const getAuthorBooks = async (req, res) => {
     const result = await authorService.getAuthorBooks(req.params.id, req.query);
     res.json({ success: true, data: result.data, pagination: result.pagination });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }
 };
 

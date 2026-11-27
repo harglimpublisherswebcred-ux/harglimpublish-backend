@@ -48,7 +48,7 @@ class AuthorDashboardRepository {
 
     const bookIds = authorBooks.map((b) => b._id);
 
-    // Verified sales invariant: isPaid = true OR status in ['PROCESSING', 'SHIPPED', 'DELIVERED']
+    // Include paid orders in fulfillment or delivered state.
     const orders = await Order.find({
       $or: [
         { 'items.author': authorObjectId },
@@ -58,7 +58,8 @@ class AuthorDashboardRepository {
         { status: { $in: ['PROCESSING', 'SHIPPED', 'DELIVERED'] } },
         { isPaid: true }
       ]
-    }).populate('items.book', 'title coverImage status royaltyPercentage author mrp printingCost platformCharges deliveryCharges').sort('-createdAt');
+    }).populate('items.book', 'title coverImage status royaltyPercentage author mrp printingCost platformCharges deliveryCharges')
+      .sort({ createdAt: -1, _id: -1 });
 
     return { orders, authorBookMap };
   }

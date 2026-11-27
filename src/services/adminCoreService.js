@@ -1,12 +1,16 @@
 const adminCoreRepository = require('../repositories/adminCoreRepository');
 const { sendPublishRequestUpdate } = require('../utils/emailService');
 const { sendAuthorInviteEmail } = require('../utils/emailService');
+const authService = require('./authService');
+const mongoose = require('mongoose');
+const orderService = require('./orderService');
+const shipmentService = require('./shipmentService');
 const crypto = require('crypto');
 const authorAccessService = require('./authorAccessService');
 const { isPaidAuthorDashboardAccessEnabled } = require('../config/features');
 const { createBaseSlug, slugCandidate, isBookSlugDuplicateError } = require('../utils/bookSlug');
 const { royaltyPerCopyFromBook } = require('../utils/royaltyCalculation');
-const { normalizeBookLanguageInput } = require('../utils/bookLanguage');
+const { normalizeBookLanguage } = require('../utils/bookLanguage');
 
 const notFound = (message) => {
   const error = new Error(message);
@@ -14,10 +18,9 @@ const notFound = (message) => {
   return error;
 };
 
-const serviceError = (message, statusCode = 400, code) => {
+const serviceError = (message, statusCode = 400) => {
   const error = new Error(message);
   error.statusCode = statusCode;
-  if (code) error.code = code;
   return error;
 };
 
@@ -90,13 +93,10 @@ const buildCreatedAtSort = (value) => {
 };
 
 const normalizeBookPricingInput = (payload = {}) => {
-  let data;
-  try {
-    data = normalizeBookLanguageInput(payload);
-  } catch (error) {
-    throw serviceError(error.message, 400, error.code);
-  }
+  const data = { ...payload };
   delete data.slug;
+  delete data.catalogLanguage;
+  if (data.language !== undefined) data.language = normalizeBookLanguage(data.language);
   const hasMrp = hasValue(data.mrp);
   const hasPrice = hasValue(data.price);
 
@@ -147,7 +147,9 @@ class AdminCoreService {
     if (filters.role) query.role = filters.role;
     if (filters.isActive !== undefined) query.isActive = String(filters.isActive) === 'true';
     if (filters.search || filters.q) {
-      const regex = new RegExp(escapeRegex(filters.search || filters.q), 'i');
+      const term = filters.search || filters.q;
+      if (typeof term !== 'string' || term.length > 100) throw serviceError('Invalid user search');
+      const regex = new RegExp(escapeRegex(term.trim()), 'i');
       query.$or = [{ name: regex }, { email: regex }];
     }
     const [data, total] = await Promise.all([
@@ -304,11 +306,9 @@ class AdminCoreService {
     return user;
   }
   async resetUserPassword(id, password) {
-    if (!password || String(password).length < 6) throw serviceError('Password must be at least 6 characters');
-    const user = await this.repository.findUserById(id);
+    if (!mongoose.isObjectIdOrHexString(id)) throw notFound('User not found');
+    const user = await authService.replacePassword({ _id: id }, password);
     if (!user) throw notFound('User not found');
-    user.password = password;
-    await this.repository.saveUser(user);
     return { _id: user._id, email: user.email, role: user.role };
   }
 
@@ -412,16 +412,27 @@ class AdminCoreService {
     return { data: orders, pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) } };
   }
 
-  async updateOrderStatus(id, status) {
+  async updateOrderStatus(id, status, actor) {
     status = normalizeOrderStatus(status);
+    if (!allowedOrderStatuses.has(status)) throw serviceError('Invalid order status');
+    if (!mongoose.isObjectIdOrHexString(id)) throw notFound('Order not found');
     const order = await this.repository.findOrderById(id);
     if (!order) throw notFound('Order not found');
-    order.status = status;
-    order.trackingUpdates.push({
-      status,
-      description: `Order status updated to ${status}`
-    });
-    return this.repository.saveOrder(order);
+    if (order.status === status) return order;
+    if (status === 'CANCELLED') return orderService.cancelOrder(id, actor);
+    const next = { PENDING: 'PROCESSING', PROCESSING: 'SHIPPED', SHIPPED: 'DELIVERED' };
+    if (!order.isPaid || next[order.status] !== status) throw serviceError('Invalid order status transition', 409);
+    if (status === 'SHIPPED' || status === 'DELIVERED') {
+      const shipment = await shipmentService.getShipmentByOrder(id);
+      if (shipment) {
+        await shipmentService.updateStatus(shipment._id, { status: status === 'SHIPPED' ? 'IN_TRANSIT' : 'DELIVERED' },
+          { actor: { userId: actor._id }, actorType: 'ADMIN' });
+        return this.repository.findOrderById(id);
+      }
+    }
+    const updated = await this.repository.transitionPaidOrder(id, order.status, status);
+    if (!updated) throw serviceError('Order changed before the status update', 409);
+    return updated;
   }
 
   async listPublishRequests(filters = {}) {
@@ -454,7 +465,9 @@ class AdminCoreService {
     return { data, pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) } };
   }
 
-  async updatePublishRequestStatus(id, status) {
+  async updatePublishRequestStatus(id, status, actor) {
+    if (['APPROVED', 'accepted', 'approved'].includes(status)) return this.approveAndPublishBook(actor, id);
+    if (!allowedPublishStatuses.has(status)) throw serviceError('Invalid publishing status');
     const request = await this.repository.updatePublishRequestStatus(id, status);
     if (!request) throw notFound('Request not found');
     if (request.user) sendPublishRequestUpdate(request.user, request, status);
@@ -492,22 +505,21 @@ class AdminCoreService {
   }
 
   async approveAndPublishBook(adminUser, id, notes = 'Approved and published') {
-    const request = await this.repository.findPublishRequestById(id);
-    if (!request) throw notFound('Publish request not found');
-
-    const updated = await this.repository.updatePublishRequestDetails(id, {
-      status: 'APPROVED',
-      adminNotes: notes,
-      reviewedBy: adminUser._id,
-      reviewedAt: new Date()
+    if (!mongoose.isObjectIdOrHexString(id)) throw notFound('Publish request not found');
+    const { updated, notify } = await mongoose.connection.transaction(async (session) => {
+      const request = await this.repository.findPublishRequestById(id, session);
+      if (!request) throw notFound('Publish request not found');
+      if (request.book && request.book.status !== 'published') {
+        const book = await this.repository.updateBook(request.book._id || request.book, { status: 'published' }, session);
+        if (!book) throw notFound('Linked book not found');
+      }
+      if (request.status === 'APPROVED') return { updated: request, notify: false };
+      const updated = await this.repository.updatePublishRequestDetails(id, {
+        status: 'APPROVED', adminNotes: notes, reviewedBy: adminUser._id, reviewedAt: new Date()
+      }, session);
+      return { updated, notify: true };
     });
-
-    if (request.book) {
-      const bookId = request.book._id || request.book;
-      await this.repository.updateBook(bookId, { status: 'published' });
-    }
-
-    if (updated.user) sendPublishRequestUpdate(updated.user, updated, 'APPROVED');
+    if (notify && updated.user) sendPublishRequestUpdate(updated.user, updated, 'APPROVED');
     return updated;
   }
 

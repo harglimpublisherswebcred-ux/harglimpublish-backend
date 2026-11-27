@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const Book = require('../models/Book');
 const Order = require('../models/Order');
 const Invoice = require('../models/Invoice');
 const Notification = require('../models/Notification');
@@ -125,19 +126,24 @@ class UserRepository {
     return Shipment.findById(id).populate('order', 'orderNumber status totalPrice');
   }
 
-  findWithWishlist(id) {
-    return User.findById(id).populate({
-      path: 'wishlist',
-      select: 'title coverImage price discountPrice author ratings reviewCount',
-      populate: { path: 'author', select: 'name' }
-    });
+  async listOwnedBooks(id, field, { skip, limit, sort, title, format }) {
+    const user = await User.findById(id).select(field).lean();
+    if (!user) return null;
+    const filter = { _id: { $in: user[field] || [] }, ...(title && { title }), ...(format && { format }) };
+    const [data, total] = await Promise.all([
+      Book.find(filter).select('title slug coverImage price mrp discountPrice author ratings reviewCount format stock reservedStock')
+        .populate('author', 'name').sort(sort).skip(skip).limit(limit),
+      Book.countDocuments(filter)
+    ]);
+    return { data, total };
   }
 
-  findWithLibrary(id) {
-    return User.findById(id).populate({
-      path: 'library',
-      select: 'title coverImage format'
-    });
+  hasWishlistBook(bookId) {
+    return Book.exists({ _id: bookId, status: 'published' });
+  }
+
+  updateWishlist(userId, bookId, operation) {
+    return User.findByIdAndUpdate(userId, { [operation]: { wishlist: bookId } }, { returnDocument: 'after' }).select('wishlist');
   }
 
   save(user) {

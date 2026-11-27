@@ -59,6 +59,8 @@ const userSchema = new mongoose.Schema(
       type: Date,
       select: false,
     },
+    authVersion: { type: Number, default: 0, select: false },
+    passwordResetRequestedAt: { type: Date, select: false },
     role: {
       type: String,
       enum: ['visitor', 'reader', 'author', 'admin'],
@@ -126,6 +128,7 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
 
 userSchema.index({ role: 1, isActive: 1, createdAt: -1 });
 userSchema.index({ createdAt: -1 });
+userSchema.index({ passwordResetToken: 1 }, { sparse: true });
 
 module.exports = mongoose.model('User', userSchema);
 

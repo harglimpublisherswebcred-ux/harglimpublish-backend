@@ -9,7 +9,7 @@ router.put('/:id/verify-payment', protect, verifyPayment);
 router.delete('/:id', protect, cancelOrder);
 router.get('/:id/shipment', protect, getOrderShipment);
 router.get('/:id/tracking', protect, getOrderTracking);
-router.get('/track/:orderNumber', trackOrder);
+router.get('/track/:orderNumber', protect, trackOrder);
 router.get('/:id', protect, getOrder);
 
 module.exports = router;

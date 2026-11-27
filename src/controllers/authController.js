@@ -8,8 +8,8 @@ const requestContext = (req) => ({
 const sendAuthError = (res, error) => {
   res.status(error.statusCode || 500).json({
     success: false,
-    ...(error.code && { error: error.code }),
-    message: error.message
+    ...(typeof error.code === 'string' && /^[A-Z][A-Z_]+$/.test(error.code) && { error: error.code }),
+    message: error.statusCode ? error.message : 'Authentication request could not be completed'
   });
 };
 
@@ -65,6 +65,7 @@ const refreshToken = async (req, res) => {
   try {
     const data = await authService.refresh({
       userId: req.user && req.user.id,
+      authVersion: req.user?.authVersion,
       refreshToken: req.body && req.body.refreshToken
     }, requestContext(req));
     res.json({ success: true, data });
@@ -88,7 +89,7 @@ const logoutUser = async (req, res) => {
 
 const forgotPassword = async (req, res) => {
   try {
-    res.json({ success: true, data: await authService.forgotPassword(req.body.email) });
+    res.json({ success: true, data: await authService.forgotPassword(req.body?.email) });
   } catch (error) {
     sendAuthError(res, error);
   }

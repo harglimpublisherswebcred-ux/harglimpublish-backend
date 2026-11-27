@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Book = require('../models/Book');
+const User = require('../models/User');
 const paymentService = require('./paymentService');
 const inventoryService = require('./inventoryService');
 const eventBus = require('../events/eventBus');
@@ -9,6 +10,9 @@ const { royaltyPerCopyFromBook } = require('../utils/royaltyCalculation');
 const { DOMAIN_EVENTS } = require('../events/eventCatalog');
 
 const DEFAULT_PAYMENT_METHOD = 'UPI';
+const DIGITAL_FORMATS = ['ebook', 'audiobook'];
+const REQUIRED_ADDRESS_FIELDS = ['fullName', 'addressLine1', 'city', 'postalCode', 'country'];
+const ADDRESS_FIELDS = [...REQUIRED_ADDRESS_FIELDS, 'addressLine2', 'state', 'phone', 'mobile', 'mobileNumber', 'email', 'customerEmail'];
 
 class OrderPaymentBridgeError extends Error {
   constructor(message, statusCode = 500, details = {}) {
@@ -45,6 +49,12 @@ const normalizeOptionalString = (value) => {
 };
 
 const normalizeShippingAddress = (shippingAddress = {}) => {
+  if (!shippingAddress || typeof shippingAddress !== 'object' || Array.isArray(shippingAddress)
+    || REQUIRED_ADDRESS_FIELDS.some(field => typeof shippingAddress[field] !== 'string' || !shippingAddress[field].trim())
+    || ADDRESS_FIELDS.some(field => shippingAddress[field] != null
+      && (typeof shippingAddress[field] !== 'string' || shippingAddress[field].length > 300))) {
+    throw new OrderValidationError('A valid shipping address is required');
+  }
   const phone = normalizeOptionalString(
     shippingAddress.phone || shippingAddress.mobile || shippingAddress.mobileNumber
   );
@@ -53,19 +63,37 @@ const normalizeShippingAddress = (shippingAddress = {}) => {
   );
 
   return {
-    ...shippingAddress,
+    ...Object.fromEntries(ADDRESS_FIELDS.filter(field => shippingAddress[field] != null).map(field => [field, shippingAddress[field]])),
     ...(phone && { phone }),
-    ...(email && { email: email.toLowerCase() }),
+    ...(email && { email }),
     ...(normalizeOptionalString(shippingAddress.mobile) && { mobile: normalizeOptionalString(shippingAddress.mobile) }),
     ...(normalizeOptionalString(shippingAddress.mobileNumber) && { mobileNumber: normalizeOptionalString(shippingAddress.mobileNumber) })
   };
 };
 
+const normalizeCheckoutItems = (items) => {
+  if (!Array.isArray(items) || !items.length || items.length > 100) throw new OrderValidationError('Provide between 1 and 100 order items');
+  const seen = new Set();
+  return items.map(item => {
+    const ref = item?.bookId ?? item?.book;
+    const quantity = item?.quantity;
+    if (!mongoose.isObjectIdOrHexString(ref) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000) {
+      throw new OrderValidationError('Each item requires a valid book ID and a positive integer quantity up to 1000');
+    }
+    const bookId = String(ref).toLowerCase();
+    if (seen.has(bookId)) throw new OrderValidationError('Submit each book once with its total quantity');
+    seen.add(bookId);
+    return { bookId, quantity };
+  });
+};
+
+const checkoutConflict = (message, code) => Object.assign(new OrderPaymentBridgeError(message, 409), { code });
+
 const normalizeOrderContact = ({ customerEmail, email, customerPhone, phone, shippingAddress = {} } = {}) => {
   const resolvedEmail = normalizeOptionalString(customerEmail || email || shippingAddress.customerEmail || shippingAddress.email);
   const resolvedPhone = normalizeOptionalString(customerPhone || phone || shippingAddress.phone || shippingAddress.mobile || shippingAddress.mobileNumber);
   return {
-    customerEmail: resolvedEmail ? resolvedEmail.toLowerCase() : undefined,
+    customerEmail: resolvedEmail,
     customerPhone: resolvedPhone
   };
 };
@@ -84,8 +112,26 @@ class OrderPaymentBridgeService {
   }
 
   async createOrderWithPaymentIntent({ user, items, shippingAddress, paymentMethod, customerEmail, email, customerPhone, phone }, options = {}) {
-    if (!items || items.length === 0) {
-      throw new OrderValidationError('No order items');
+    items = normalizeCheckoutItems(items);
+    shippingAddress = normalizeShippingAddress(shippingAddress);
+    if ([customerEmail, email, customerPhone, phone].some(value => value != null && typeof value !== 'string')) {
+      throw new OrderValidationError('Invalid order contact details');
+    }
+    const contact = normalizeOrderContact({ customerEmail, email, customerPhone, phone, shippingAddress });
+    paymentMethod = paymentMethod || DEFAULT_PAYMENT_METHOD;
+    if (paymentMethod !== DEFAULT_PAYMENT_METHOD) throw new OrderValidationError('Checkout requires UPI');
+    if ((contact.customerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.customerEmail))
+      || contact.customerEmail?.length > 254 || contact.customerPhone?.length > 40) throw new OrderValidationError('Invalid order contact details');
+    const { requestKey } = options;
+    let requestHash;
+    if (requestKey !== undefined) {
+      if (typeof requestKey !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(requestKey)) {
+        throw new OrderValidationError('Invalid Idempotency-Key');
+      }
+      requestHash = crypto.createHash('sha256').update(JSON.stringify({ items, shippingAddress, paymentMethod, contact })).digest('hex');
+      await this.Order.init();
+      const existing = await this.findCheckoutReplay(user._id, requestKey, requestHash, options.session);
+      if (existing) return existing;
     }
 
     const session = options.session || await mongoose.startSession();
@@ -96,18 +142,18 @@ class OrderPaymentBridgeService {
 
       const orderTotals = await this.buildOrderItems(items, session);
       const orderNumber = this.generateOrderNumber();
-      const contact = normalizeOrderContact({ customerEmail, email, customerPhone, phone, shippingAddress });
       const order = new this.Order({
         orderNumber,
         user: user._id,
         ...contact,
         items: orderTotals.orderItems,
-        shippingAddress: normalizeShippingAddress(shippingAddress),
+        shippingAddress,
+        ...(requestKey && { checkoutKey: requestKey, checkoutHash: requestHash }),
         subtotal: orderTotals.subtotal,
         tax: orderTotals.tax,
         shippingPrice: orderTotals.shippingPrice,
         totalPrice: orderTotals.totalPrice,
-        paymentMethod: paymentMethod || DEFAULT_PAYMENT_METHOD,
+        paymentMethod,
         status: 'PENDING'
       });
 
@@ -174,13 +220,28 @@ class OrderPaymentBridgeService {
       };
     } catch (error) {
       if (ownsSession) {
-        await session.abortTransaction();
+        if (session.inTransaction()) await session.abortTransaction();
         eventBus.discardSession(session);
+        if (requestKey && (error.code === 11000 || error.code === 112 || error.hasErrorLabel?.('UnknownTransactionCommitResult'))) {
+          const existing = await this.findCheckoutReplay(user._id, requestKey, requestHash);
+          if (existing) return existing;
+          throw checkoutConflict('Checkout is being processed. Retry with the same key.', 'CHECKOUT_RETRY_REQUIRED');
+        }
       }
       throw error;
     } finally {
       if (ownsSession) session.endSession();
     }
+  }
+
+  async findCheckoutReplay(userId, key, hash, session) {
+    const order = await this.Order.findOne({ user: userId, checkoutKey: key }).select('+checkoutHash').session(session || null);
+    if (!order) return null;
+    if (order.checkoutHash !== hash) throw checkoutConflict('Idempotency-Key was already used for another checkout', 'CHECKOUT_IDEMPOTENCY_CONFLICT');
+    const payment = await this.paymentService.getPayment(order.payment, { session, lean: true, includeSensitive: true });
+    const qr = order.status === 'PENDING' && !order.isPaid && new Date(payment.qrExpiresAt) > new Date()
+      ? { upiUri: payment.qrPayload, qrCodeDataUrl: payment.qrCodeDataUrl } : {};
+    return { order, payment: this.toLegacyPaymentResponse(qr, order.totalPrice) };
   }
 
   async submitOrderUTR(orderId, utr, user, options = {}) {
@@ -251,6 +312,11 @@ class OrderPaymentBridgeService {
       }
 
       const payment = await this.resolveOrderPayment(order, session);
+      if (order.status === 'CANCELLED') throw checkoutConflict('A cancelled order cannot be paid', 'ORDER_CANCELLED');
+      if (order.isPaid && ['PAYMENT_VERIFIED', 'VERIFIED'].includes(payment.status)) {
+        if (ownsSession) await session.commitTransaction();
+        return order;
+      }
       const verifiedPayment = await this.paymentService.verifyPayment(payment._id, {
         userId: verifier.userId || verifier._id
       }, {
@@ -269,6 +335,7 @@ class OrderPaymentBridgeService {
         session,
         addTrackingUpdate: options.addTrackingUpdate
       });
+      await this.grantPurchasedEditions(order, session);
 
       if (ownsSession) {
         await session.commitTransaction();
@@ -284,6 +351,21 @@ class OrderPaymentBridgeService {
       throw error;
     } finally {
       if (ownsSession) session.endSession();
+    }
+  }
+
+  async grantPurchasedEditions(order, session) {
+    const legacyBookIds = order.items.filter(item => !item.format).map(item => item.book);
+    const legacyDigitalBooks = legacyBookIds.length
+      ? await this.Book.find({ _id: { $in: legacyBookIds }, format: { $in: DIGITAL_FORMATS } }).select('_id').session(session).lean()
+      : [];
+    const bookIds = [
+      ...order.items.filter(item => DIGITAL_FORMATS.includes(item.format)).map(item => item.book),
+      ...legacyDigitalBooks.map(book => book._id)
+    ];
+    if (bookIds.length) {
+      const result = await User.updateOne({ _id: order.user }, { $addToSet: { library: { $each: bookIds } } }, { session });
+      if (!result.matchedCount) throw new OrderNotFoundError('Order owner not found');
     }
   }
 
@@ -399,6 +481,7 @@ class OrderPaymentBridgeService {
     if (payment.status === 'PAYMENT_VERIFIED' || payment.status === 'VERIFIED') {
       order.isPaid = true;
       order.paidAt = payment.verifiedAt || order.paidAt || new Date();
+      if (order.status === 'PENDING') order.status = 'PROCESSING';
     } else {
       order.isPaid = false;
     }
@@ -431,12 +514,14 @@ class OrderPaymentBridgeService {
   }
 
   async buildOrderItems(items, session) {
-    let subtotal = 0;
+    let subtotalPaise = 0;
     const orderItems = [];
+    const books = await this.Book.find({ _id: { $in: items.map(item => item.bookId) }, status: 'published' }).session(session);
+    const byId = new Map(books.map(book => [String(book._id), book]));
 
     for (const item of items) {
       const bookId = item.bookId || item.book;
-      const book = await this.Book.findById(bookId).session(session);
+      const book = byId.get(String(bookId));
 
       if (!book) {
         throw new OrderNotFoundError(`Book not found: ${bookId}`, { bookId });
@@ -448,13 +533,15 @@ class OrderPaymentBridgeService {
         throw new OrderValidationError(`Insufficient stock for book: ${book.title}`, { bookId });
       }
 
-      const unitPrice = book.mrp;
-      const itemTotal = unitPrice * item.quantity;
-      subtotal += itemTotal;
+      const unitPaise = Math.round(book.mrp * 100);
+      const unitPrice = unitPaise / 100;
+      subtotalPaise += unitPaise * item.quantity;
+      if (!Number.isSafeInteger(subtotalPaise) || unitPaise < 0) throw new OrderValidationError('Unsupported order amount');
 
       const royaltyPerCopy = royaltyPerCopyFromBook(book);
       orderItems.push({
         book: book._id,
+        format: book.format,
         quantity: item.quantity,
         price: unitPrice,
         author: book.author || null,
@@ -472,6 +559,7 @@ class OrderPaymentBridgeService {
 
     const tax = 0;
     const shippingPrice = 0;
+    const subtotal = subtotalPaise / 100;
 
     return {
       orderItems,

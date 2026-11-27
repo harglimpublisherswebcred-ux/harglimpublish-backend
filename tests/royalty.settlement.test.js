@@ -617,6 +617,22 @@ describe('Phase 6A: Royalty Settlement + Payout Accounting Foundation', () => {
         .post(`/api/admin/royalty-settlements/${settlementId}/approve`)
         .set('Authorization', `Bearer ${adminToken}`);
 
+      const repository = royaltySettlementService.repository;
+      const createPayout = repository.createPayout.bind(repository);
+      const failedWrite = jest.spyOn(repository, 'createPayout').mockImplementationOnce(async (...args) => {
+        await createPayout(...args);
+        throw new Error('Simulated write failure after payout insert');
+      });
+      try {
+        await expect(royaltySettlementService.markPaid(adminUser, settlementId, {
+          transactionReference: 'NEFT-20260808-998877'
+        })).rejects.toThrow('Simulated write failure after payout insert');
+      } finally {
+        failedWrite.mockRestore();
+      }
+      expect(await RoyaltyPayout.countDocuments({ settlement: settlementId })).toBe(0);
+      expect((await RoyaltySettlement.findById(settlementId)).status).toBe('APPROVED');
+
       // Mark Paid
       const markPaidRes = await request(app)
         .post(`/api/admin/royalty-settlements/${settlementId}/mark-paid`)

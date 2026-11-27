@@ -18,7 +18,7 @@ const createOrder = async (req, res) => {
       email,
       customerPhone,
       phone
-    });
+    }, { requestKey: req.get?.('Idempotency-Key') });
 
     logger.info(`Order created successfully: ${createdOrder.orderNumber}`);
     
@@ -31,8 +31,9 @@ const createOrder = async (req, res) => {
       }
     });
   } catch (error) {
-    logger.error(`Order creation failed: ${error.message}`);
-    res.status(error.statusCode || 500).json({ success: false, message: error.message });
+    logger.error('order.checkout_failed', { name: error.name, requestId: req.id });
+    res.status(error.statusCode || 500).json({ success: false, ...(error.code && typeof error.code === 'string' && { error: error.code }),
+      message: error.statusCode ? error.message : 'Could not create order' });
   }
 };
 
@@ -44,18 +45,18 @@ const getOrder = async (req, res) => {
     const order = await orderService.loadAuthorizedOrder(req.params.id, req.user);
     res.json({ success: true, data: order });
   } catch (error) {
-    res.status(error.statusCode || 500).json({ success: false, message: error.message });
+    res.status(error.statusCode || 500).json({ success: false, message: error.statusCode ? error.message : 'Could not load order' });
   }
 };
 // @desc    Track Order
 // @route   GET /api/orders/track/:orderNumber
-// @access  Public
+// @access  Order owner or admin
 const trackOrder = async (req, res) => {
   try {
-    const data = await orderService.trackOrder(req.params.orderNumber);
+    const data = await orderService.trackOrder(req.params.orderNumber, req.user);
     res.json({ success: true, data });
   } catch (error) {
-    res.status(error.statusCode || 500).json({ success: false, message: error.message });
+    res.status(error.statusCode || 500).json({ success: false, message: error.statusCode ? error.message : 'Could not load tracking' });
   }
 };
 

@@ -89,7 +89,7 @@ const getOrders = async (req, res) => {
 // @access  Private (Admin)
 const updateOrderStatus = async (req, res) => {
   try {
-    const order = await adminCoreService.updateOrderStatus(req.params.id, req.body.status);
+    const order = await adminCoreService.updateOrderStatus(req.params.id, req.body.status, req.user);
     res.json({ success: true, data: order });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });
@@ -113,7 +113,7 @@ const getPublishRequests = async (req, res) => {
 // @access  Private (Admin)
 const updatePublishRequestStatus = async (req, res) => {
   try {
-    const request = await adminCoreService.updatePublishRequestStatus(req.params.id, req.body.status);
+    const request = await adminCoreService.updatePublishRequestStatus(req.params.id, req.body.status, req.user);
     res.json({ success: true, data: request });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });

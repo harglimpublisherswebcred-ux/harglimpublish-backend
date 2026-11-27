@@ -94,8 +94,8 @@ const getUserOrders = async (req, res) => {
 // @access  Private
 const getUserWishlist = async (req, res) => {
   try {
-    const data = await userService.getWishlist(req.params.id, req.user);
-    res.json({ success: true, data });
+    const result = await userService.getWishlist(req.params.id, req.user, req.query);
+    res.json({ success: true, ...result });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }
@@ -106,8 +106,8 @@ const getUserWishlist = async (req, res) => {
 // @access  Private
 const getUserLibrary = async (req, res) => {
   try {
-    const data = await userService.getLibrary(req.params.id, req.user);
-    res.json({ success: true, data });
+    const result = await userService.getLibrary(req.params.id, req.user, req.query);
+    res.json({ success: true, ...result });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }

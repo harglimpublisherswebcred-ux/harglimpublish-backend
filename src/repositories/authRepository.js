@@ -5,7 +5,7 @@ const AuthIdentity = require('../models/AuthIdentity');
 class AuthRepository {
   findUserByEmail(email, options = {}) {
     const query = User.findOne({ email });
-    if (options.includePassword) query.select('+password');
+    if (options.includePassword) query.select('+password +authVersion');
     return query;
   }
 
@@ -19,7 +19,7 @@ class AuthRepository {
 
   findAuthIdentity(provider, providerSubject, options = {}) {
     const query = AuthIdentity.findOne({ provider, providerSubject });
-    if (options.populateUser) query.populate('user');
+    if (options.populateUser) query.populate({ path: 'user', select: '+authVersion' });
     return query;
   }
 
@@ -31,12 +31,28 @@ class AuthRepository {
     return AuthIdentity.findByIdAndUpdate(identityId, updates, { returnDocument: 'after' });
   }
 
-  findUserById(id) {
-    return User.findById(id);
+  findUserById(id, { forAuth = false } = {}) {
+    const query = User.findById(id);
+    return forAuth ? query.select('+authVersion') : query;
   }
 
-  findUserByResetToken(tokenHash) {
-    return User.findOne({ passwordResetToken: tokenHash, passwordResetExpires: { $gt: Date.now() } }).select('+password');
+  setResetToken(id, tokenHash, expiresAt) {
+    const now = new Date();
+    return User.updateOne({ _id: id, isActive: { $ne: false }, $or: [
+      { passwordResetRequestedAt: { $exists: false } }, { passwordResetRequestedAt: { $lte: new Date(+now - 60000) } }
+    ] }, { passwordResetToken: tokenHash, passwordResetExpires: expiresAt, passwordResetRequestedAt: now });
+  }
+
+  clearResetToken(id, tokenHash) {
+    return User.updateOne({ _id: id, passwordResetToken: tokenHash }, { $unset: { passwordResetToken: 1, passwordResetExpires: 1 } });
+  }
+
+  replacePassword(filter, passwordHash) {
+    return User.findOneAndUpdate(filter, {
+      $set: { password: passwordHash },
+      $unset: { passwordResetToken: 1, passwordResetExpires: 1 },
+      $inc: { authVersion: 1 }
+    }, { returnDocument: 'after' }).select('+authVersion');
   }
 
   saveUser(user) {
@@ -51,6 +67,11 @@ class AuthRepository {
     return AuthSession.findOne({ refreshTokenHash }).select('+refreshTokenHash');
   }
 
+  consumeRefreshSession(sessionId, now = new Date()) {
+    return AuthSession.findOneAndUpdate({ _id: sessionId, revokedAt: { $exists: false }, expiresAt: { $gt: now } },
+      { revokedAt: now }, { returnDocument: 'after' });
+  }
+
   revokeSession(sessionId, revokedAt = new Date()) {
     return AuthSession.findByIdAndUpdate(sessionId, { revokedAt }, { returnDocument: 'after' });
   }
@@ -61,6 +82,11 @@ class AuthRepository {
 
   revokeUserSessions(userId, revokedAt = new Date()) {
     return AuthSession.updateMany({ user: userId, revokedAt: { $exists: false } }, { revokedAt });
+  }
+
+  revokeOlderSessions(userId, authVersion) {
+    return AuthSession.updateMany({ user: userId, revokedAt: { $exists: false },
+      $or: [{ authVersion: { $lt: authVersion } }, { authVersion: { $exists: false } }] }, { revokedAt: new Date() });
   }
 }
 

@@ -102,6 +102,7 @@ describe('Invoice integration', () => {
       title: 'Invoice Integration Book',
       slug: 'invoice-integration-book',
       description: 'Integration invoice book',
+      status: 'published',
       author: admin._id,
       category: new mongoose.Types.ObjectId(),
       price: 200,

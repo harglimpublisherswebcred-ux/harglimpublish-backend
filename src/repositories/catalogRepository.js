@@ -15,7 +15,7 @@ class CatalogRepository {
   findPublishedBooks(query, { sort, skip, limit }) {
     return Book.find(query)
       .select(PUBLIC_BOOK_FIELDS)
-      .populate('author', 'name')
+      .populate('author', 'name profilePicture')
       .populate('category', 'name slug')
       .sort(sort)
       .skip(skip)
@@ -39,7 +39,7 @@ class CatalogRepository {
       { score: { $meta: 'textScore' } }
     )
       .select(PUBLIC_BOOK_FIELDS)
-      .populate('author', 'name')
+      .populate('author', 'name profilePicture')
       .populate('category', 'name slug')
       .sort(sort || { score: { $meta: 'textScore' }, _id: 1 })
       .skip(skip)
@@ -61,7 +61,7 @@ class CatalogRepository {
       status: 'published'
     })
       .select(PUBLIC_BOOK_FIELDS)
-      .populate('author', 'name')
+      .populate('author', 'name profilePicture')
       .limit(limit);
   }
 

@@ -33,6 +33,45 @@ beforeEach(async () => {
   authService.googleProvider = googleIdentityProvider;
 });
 
+test('password reset consumes one token and revokes previous access and refresh tokens', async () => {
+  const email = 'password-recovery@example.com';
+  await User.create({ name: 'Recovery Reader', email, password: 'original123' });
+  const login = await request(app).post('/api/auth/login').send({ email, password: 'original123' }).expect(200);
+  const oldTokens = login.body.data;
+  const issue = await request(app).post('/api/auth/forgot-password').send({ email }).expect(200);
+  const path = `/api/auth/reset-password/${issue.body.data.resetToken}`;
+  const results = await Promise.all([1, 2].map(() => request(app).post(path).send({ password: 'newpass123' })));
+  expect(results.map(result => result.status).sort()).toEqual([200, 400]);
+  const updated = results.find(result => result.status === 200).body.data;
+  await request(app).get('/api/auth/me').set('Authorization', `Bearer ${oldTokens.token}`).expect(401);
+  await request(app).post('/api/auth/refresh').send({ refreshToken: oldTokens.refreshToken }).expect(401);
+  await request(app).get('/api/auth/me').set('Authorization', `Bearer ${updated.token}`).expect(200);
+  const refreshes = await Promise.all([1, 2].map(() => request(app).post('/api/auth/refresh').send({ refreshToken: updated.refreshToken })));
+  expect(refreshes.map(result => result.status).sort()).toEqual([200, 401]);
+  await User.updateOne({ email }, { isActive: false });
+  await request(app).get('/api/auth/me').set('Authorization', `Bearer ${updated.token}`).expect(403);
+});
+
+test('production recovery responds generically and delivers only to existing active accounts', async () => {
+  const email = 'production-recovery@example.com';
+  await User.create({ name: 'Recovery Reader', email, password: 'original123' });
+  const originalEnv = process.env.NODE_ENV;
+  const delivery = jest.spyOn(authService, 'deliverReset').mockResolvedValue(false);
+  process.env.NODE_ENV = 'production';
+  try {
+    const known = await request(app).post('/api/auth/forgot-password').send({ email }).expect(200);
+    const unknown = await request(app).post('/api/auth/forgot-password').send({ email: 'unknown-recovery@example.com' }).expect(200);
+    expect(known.body).toEqual(unknown.body);
+    expect(known.body.data.resetToken).toBeUndefined();
+    expect(delivery).toHaveBeenCalledTimes(1);
+    const [, token] = delivery.mock.calls[0];
+    await request(app).post(`/api/auth/reset-password/${token}`).send({ password: 'newpass123' }).expect(400);
+  } finally {
+    process.env.NODE_ENV = originalEnv;
+    delivery.mockRestore();
+  }
+});
+
 describe('Auth API', () => {
   describe('POST /api/auth/register', () => {
     it('should register a new user successfully', async () => {

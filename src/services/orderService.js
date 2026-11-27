@@ -16,9 +16,12 @@ class OrderService {
     this.shipmentRepository = shipments;
   }
 
-  async trackOrder(orderNumber) {
+  async trackOrder(orderNumber, actor) {
+    if (typeof orderNumber !== 'string' || orderNumber.length > 100) throw serviceError('Invalid order number', 400);
     const order = await this.repository.findByOrderNumber(orderNumber);
-    if (!order) throw serviceError('Order not found', 404);
+    if (!order || (actor.role !== 'admin' && String(order.user?._id || order.user) !== String(actor._id))) {
+      throw serviceError('Order not found', 404);
+    }
     const shipment = await this.shipmentRepository.findByOrder(order._id, { lean: true });
     const courierName = shipment && shipment.courier
       ? (shipment.courier.serviceName || shipment.courier.provider)
@@ -44,6 +47,7 @@ class OrderService {
   }
 
   async loadAuthorizedOrder(orderId, user) {
+    if (!mongoose.isObjectIdOrHexString(orderId)) throw serviceError('Invalid order ID', 400);
     const order = await this.repository.findById(orderId, { lean: true });
     if (!order) throw serviceError('Order not found', 404);
     if (String(order.user) !== String(user._id) && user.role !== 'admin') {
@@ -61,8 +65,8 @@ class OrderService {
       if (order.user.toString() !== user._id.toString() && user.role !== 'admin') {
         throw serviceError('Not authorized', 403);
       }
-      if (order.status !== 'PENDING') {
-        throw serviceError('Can only cancel pending orders', 400);
+      if (order.status !== 'PENDING' || order.isPaid) {
+        throw serviceError('Can only cancel unpaid pending orders', 400);
       }
 
       order.status = 'CANCELLED';
