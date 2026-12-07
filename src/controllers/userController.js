@@ -1,5 +1,6 @@
 const userService = require('../services/userService');
 const userContextService = require('../services/userContextService');
+const { serializeOrderForActor } = require('../utils/customerOrder');
 
 // @desc    Get current user session context & capabilities
 // @route   GET /api/users/me/context
@@ -83,7 +84,7 @@ const updateCurrentUserProfile = async (req, res) => {
 const getUserOrders = async (req, res) => {
   try {
     const result = await userService.getOrders(req.params.id, req.user, req.query);
-    res.json({ success: true, data: result.data, pagination: result.pagination });
+    res.json({ success: true, data: result.data.map(order => serializeOrderForActor(order, req.user)), pagination: result.pagination });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }

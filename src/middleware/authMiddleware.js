@@ -2,9 +2,12 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const logger = require('../utils/logger');
 const { getJwtSecret } = require('../config/environment');
+const { ACCESS_COOKIE, isCookieMode, readCookie } = require('./sessionCookies');
 
 const attachUserFromToken = async (req) => {
-  const [, token] = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '') || [];
+  const token = isCookieMode(req)
+    ? readCookie(req, ACCESS_COOKIE)
+    : /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '')?.[1];
   if (!token) return null;
   const decoded = jwt.verify(token, getJwtSecret());
   const user = await User.findById(decoded.id).select('+authVersion');

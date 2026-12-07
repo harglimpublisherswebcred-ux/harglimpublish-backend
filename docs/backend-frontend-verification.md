@@ -2,6 +2,8 @@
 
 27 November 2026 · Final backend synchronization
 
+The 7 December follow-up records the completed rebase, the stabilization changes and the current deployment gates. [Backend production stabilization](backend-production-stabilization.md)
+
 **Release decision: hold promotion.** The backend candidate is based on `99ab2260bdf67e93261cacfb342d47ca30f2867d` plus the working tree. No release commit has been cut from that tree. The latest frontend report identifies `a27a2a1cbead66836a63b5a35879f5fcc98e7e1b` plus its working tree and reports 208 passing unit tests, ESLint, TypeScript, a Next.js production build and 26 targeted browser and anonymous integration checks.
 
 ## Release freeze

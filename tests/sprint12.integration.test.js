@@ -86,6 +86,11 @@ test('supports author application frontend contract and admin approval promotes 
 
   const list = await request(app).get('/api/admin/author-applications?status=pending').set('Authorization', `Bearer ${adminToken}`).expect(200);
   expect(list.body.data).toHaveLength(1);
+  await AuthorApplication.init();
+  const search = await request(app).get('/api/admin/author-applications?search=Contact&limit=1')
+    .set('Authorization', `Bearer ${adminToken}`).expect(200);
+  expect(search.body.data[0]._id).toBe(created.body.application._id);
+  expect(search.body.pagination).toMatchObject({ page: 1, limit: 1, total: 1 });
 
   await request(app).put(`/api/admin/author-applications/${created.body.application._id}/status`).set('Authorization', `Bearer ${adminToken}`).send({ status: 'approved' }).expect(200);
   expect((await User.findById(reader._id)).role).toBe('author');

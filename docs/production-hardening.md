@@ -53,7 +53,7 @@ Settlement request schemas live only under `components.schemas`. Generated opera
 
 ## Books and Author Images
 
-Admin and author book writes accept an optional `language` string. It is NFC-normalized and whitespace is trimmed and collapsed. Custom Unicode language names are supported up to 80 characters. Omission preserves the stored value or the absence of a value. Catalog names are stored separately from MongoDB’s reserved text-index language override. The existing search index and records need no migration.
+Admin and author book writes accept an optional `language` string. It is NFC-normalized and whitespace is trimmed and collapsed. Custom Unicode language names are supported up to 80 characters. Omission preserves the stored value or the absence of a value. Verify the MongoDB text index uses `_searchLanguage` as its language override before permitting multilingual writes. The existing `npm run migrate:book-language-index:dry-run` reports the index state.
 
 Public author projections use the same user ID and `profilePicture` as populated catalog books. New author photo references must be image URLs from the configured Cloudinary account and the `harglim/images` upload folder. An unchanged legacy reference is accepted. Submit an empty string or `null` to clear the photo. Both image upload paths check the declared type, filename extension, leading file bytes, and the upload size cap.
 

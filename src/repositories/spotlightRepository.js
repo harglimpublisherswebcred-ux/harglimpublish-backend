@@ -10,6 +10,7 @@ class SpotlightRepository {
     const query = { isActive: true };
     const [data, total] = await Promise.all([
       Spotlight.find(query)
+        .select('author author_name caption image thumbnail sortOrder isActive createdAt updatedAt')
         .populate('author', 'name profilePicture')
         .sort({ sortOrder: 1, createdAt: -1 })
         .skip(skip)

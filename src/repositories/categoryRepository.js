@@ -1,10 +1,21 @@
 const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const Book = require('../models/Book');
+const { PUBLIC_BOOK_FIELDS } = require('../utils/publicBook');
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
+const PUBLIC_CATEGORY_FIELDS = 'name slug description shortDescription image banner icon seoTitle seoDescription parentCategory sortOrder bookCount featured active isActive createdAt updatedAt';
+const countStage = (collection) => ({
+  $lookup: {
+    from: collection,
+    localField: '_id',
+    foreignField: 'category',
+    pipeline: [{ $match: { status: { $ne: 'archived' } } }, { $count: 'total' }],
+    as: 'counts'
+  }
+});
 
 class CategoryRepositoryError extends Error {
   constructor(message = 'Category repository operation failed', details = {}) {
@@ -75,6 +86,39 @@ class CategoryRepository {
     return execute(async () => this.Category.findOne({ slug }).session(options.session || null));
   }
 
+  async findPublicBySlug(slug) {
+    const category = await this.Category.findOne({
+      slug, $or: [{ active: true }, { active: { $exists: false }, isActive: { $ne: false } }]
+    }).select(PUBLIC_CATEGORY_FIELDS).lean();
+    if (category) category.bookCount = await this.countBooks(category._id);
+    return category;
+  }
+
+  async search(filters = {}, pagination = {}, options = {}) {
+    const { page, limit, skip } = normalizePagination(pagination);
+    const query = this.Category.find(this.buildFilter(filters)).cast();
+    const sort = { ...this.buildSort(filters.sort), _id: 1 };
+    const counts = [
+      countStage(this.Book.collection.name),
+      { $set: { bookCount: { $ifNull: [{ $first: '$counts.total' }, 0] } } }
+    ];
+    const paginate = [{ $sort: sort }, { $skip: skip }, { $limit: limit }];
+    const stages = [{ $match: query }, ...(sort.bookCount ? [...counts, ...paginate] : [...paginate, ...counts])];
+    if (options.publicView) {
+      const fields = Object.fromEntries(PUBLIC_CATEGORY_FIELDS.split(' ').map(field => [field, 1]));
+      stages.push({ $project: fields });
+    } else {
+      stages.push({ $unset: 'counts' });
+    }
+    return execute(async () => {
+      const session = options.session || null;
+      const items = await this.Category.aggregate(stages).session(session);
+      const total = await this.Category.countDocuments(query).session(session);
+      await this.Category.populate(items, { path: 'parentCategory', select: 'name slug', options: { session } });
+      return { items, pagination: { total, page, limit, pages: Math.ceil(total / limit) } };
+    });
+  }
+
   findByName(name, options = {}) {
     return execute(async () => this.Category.findOne({ name: new RegExp(`^${escapeRegex(name)}$`, 'i') }).session(options.session || null));
   }
@@ -101,25 +145,6 @@ class CategoryRepository {
     });
   }
 
-  search(filters = {}, pagination = {}, options = {}) {
-    return execute(async () => {
-      const { page, limit, skip } = normalizePagination(pagination);
-      const query = this.buildFilter(filters);
-      const sort = this.buildSort(filters.sort);
-      const [items, total] = await Promise.all([
-        this.Category.find(query)
-          .populate('parentCategory', 'name slug')
-          .sort(sort)
-          .skip(skip)
-          .limit(limit)
-          .session(options.session || null)
-          .lean(),
-        this.Category.countDocuments(query).session(options.session || null)
-      ]);
-      return { items, pagination: { total, page, limit, pages: Math.ceil(total / limit) } };
-    });
-  }
-
   countBooks(categoryId, filters = {}, options = {}) {
     return execute(async () => {
       if (!mongoose.Types.ObjectId.isValid(categoryId)) return 0;
@@ -136,6 +161,7 @@ class CategoryRepository {
       const sort = this.buildBookSort(filters.sort);
       const [items, total] = await Promise.all([
         this.Book.find(query)
+          .select(PUBLIC_BOOK_FIELDS)
           .populate('author', 'name profilePicture')
           .populate('category', 'name slug')
           .sort(sort)

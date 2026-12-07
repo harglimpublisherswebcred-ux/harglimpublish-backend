@@ -26,12 +26,23 @@ class AuthorApplicationRepository {
     }).populate('user', 'name email role');
   }
 
-  list(filters = {}) {
+  async list(filters = {}) {
+    const page = Math.min(Math.max(parseInt(filters.page, 10) || 1, 1), 100000);
+    const limit = Math.min(Math.max(parseInt(filters.limit, 10) || 25, 1), 100);
     const query = {};
     if (filters.status) query.status = filters.status;
-    return this.Application.find(query)
-      .populate('user', 'name email')
-      .sort({ createdAt: -1 });
+    if (filters.search) query.$text = { $search: filters.search };
+    const [data, total] = await Promise.all([
+      this.Application.find(query)
+        .select('user penName fullName email phone bio portfolioUrl experience status reviewedBy reviewedAt createdAt updatedAt')
+        .populate('user', 'name email')
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      this.Application.countDocuments(query)
+    ]);
+    return { data, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 
   updateUserRole(userId, role) {

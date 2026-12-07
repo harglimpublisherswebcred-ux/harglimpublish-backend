@@ -1,5 +1,6 @@
 const authorRepository = require('../repositories/authorRepository');
 const mongoose = require('mongoose');
+const { serializePublicBook } = require('../utils/publicBook');
 
 const pageMeta = (page, limit, defaultLimit = 12) => {
   const pageNum = Math.max(parseInt(page, 10) || 1, 1);
@@ -62,9 +63,11 @@ class AuthorService {
     const { pageNum, limitNum, skip } = pageMeta(page, limit);
     let sortQuery = '-createdAt';
     if (sort === '-sales') sortQuery = '-sales';
-    const data = await this.repository.findPublishedBooksByAuthor(authorId, { sort: sortQuery, skip, limit: limitNum });
-    const total = await this.repository.countPublishedBooksByAuthor(authorId);
-    return { data, pagination: { total, page: pageNum, pages: Math.ceil(total / limitNum) } };
+    const [books, total] = await Promise.all([
+      this.repository.findPublishedBooksByAuthor(authorId, { sort: sortQuery, skip, limit: limitNum }),
+      this.repository.countPublishedBooksByAuthor(authorId)
+    ]);
+    return { data: books.map(serializePublicBook), pagination: { total, page: pageNum, pages: Math.ceil(total / limitNum) } };
   }
 
   async getAuthorStats(authorId, actor) {

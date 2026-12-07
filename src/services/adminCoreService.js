@@ -1,11 +1,10 @@
 const adminCoreRepository = require('../repositories/adminCoreRepository');
 const { sendPublishRequestUpdate } = require('../utils/emailService');
-const { sendAuthorInviteEmail } = require('../utils/emailService');
+const { prepareInvitation, resendInvitation, invitationStatus } = require('./authorInvitationService');
 const authService = require('./authService');
 const mongoose = require('mongoose');
 const orderService = require('./orderService');
 const shipmentService = require('./shipmentService');
-const crypto = require('crypto');
 const authorAccessService = require('./authorAccessService');
 const { isPaidAuthorDashboardAccessEnabled } = require('../config/features');
 const { createBaseSlug, slugCandidate, isBookSlugDuplicateError } = require('../utils/bookSlug');
@@ -115,6 +114,9 @@ const sanitizeUser = (user) => {
   delete data.password;
   delete data.passwordResetToken;
   delete data.passwordResetExpires;
+  delete data.passwordResetRequestedAt;
+  delete data.passwordResetPurpose;
+  delete data.authorInvitation;
   return data;
 };
 
@@ -194,9 +196,9 @@ class AdminCoreService {
   }
 
   async getUser(id) {
-    const user = await this.repository.findUserById(id);
+    const user = await this.repository.findUserById(id, { includeInvitation: true });
     if (!user) throw notFound('User not found');
-    return user;
+    return { ...sanitizeUser(user), ...(user.authorInvitation && invitationStatus(user)) };
   }
 
   async createUser(payload = {}, actor) {
@@ -218,57 +220,59 @@ class AdminCoreService {
     if (!allowedRoles.has(role)) throw serviceError('Invalid user role');
     if (isActive === undefined) throw serviceError('Invalid user status');
 
+    const reuseAuthor = (existing) => {
+      if (!isAuthorInvite || existing?.role !== 'author') throw serviceError('User with this email already exists', 409);
+      return { ...sanitizeUser(existing), reused: true,
+        ...(existing.authorInvitation && invitationStatus(existing)) };
+    };
     const existing = await this.repository.findUserByEmail(email);
-    if (existing) throw serviceError('User with this email already exists', 409);
+    if (existing) return reuseAuthor(existing);
 
     try {
-      const inviteToken = isAuthorInvite ? crypto.randomBytes(32).toString('hex') : null;
-      const user = await this.repository.createUser({
+      const needsEntitlement = role === 'author' && actor && isPaidAuthorDashboardAccessEnabled();
+      let user = await this.repository.createUser({
         name,
         email,
         ...(password && { password }),
         role,
         isActive,
-        ...(inviteToken && {
-          passwordResetToken: crypto.createHash('sha256').update(inviteToken).digest('hex'),
-          passwordResetExpires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-        })
+        ...(isAuthorInvite && isActive && !needsEntitlement && prepareInvitation(email))
       });
 
-      if (role === 'author' && actor && isPaidAuthorDashboardAccessEnabled()) {
+      if (needsEntitlement) {
         try {
           await authorAccessService.adminGrantEntitlement(actor, user._id, 'Granted during admin author creation');
         } catch (error) {
           await this.repository.deleteUserById(user._id);
           throw error;
         }
+        if (isAuthorInvite && isActive) user = await resendInvitation(user) || user;
       }
 
-      const emailSent = inviteToken ? await sendAuthorInviteEmail(user, inviteToken) : undefined;
       return {
         ...sanitizeUser(user),
-        ...(inviteToken && { invited: true, emailSent })
+        ...(user.authorInvitation && invitationStatus(user))
       };
     } catch (error) {
       if (error && error.code === 11000) {
-        throw serviceError('User with this email already exists', 409);
+        return reuseAuthor(await this.repository.findUserByEmail(email));
       }
       throw error;
     }
   }
 
   async resendAuthorInvite(id) {
-    const user = await this.repository.findUserByIdWithPassword(id);
+    const user = await this.repository.findUserForInvitation(id);
     if (!user) throw notFound('User not found');
     if (user.role !== 'author') throw serviceError('Only author invitations can be resent');
     if (user.password) throw serviceError('User has already set a password', 409);
+    if (user.isActive === false) throw serviceError('Inactive authors cannot receive invitations', 409);
 
-    const inviteToken = crypto.randomBytes(32).toString('hex');
-    user.passwordResetToken = crypto.createHash('sha256').update(inviteToken).digest('hex');
-    user.passwordResetExpires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    await this.repository.saveUser(user);
-    const emailSent = await sendAuthorInviteEmail(user, inviteToken);
-    return { _id: user._id, name: user.name, email: user.email, role: user.role, invited: true, emailSent };
+    const updated = await resendInvitation(user) || await this.repository.findUserForInvitation(id);
+    if (!updated || updated.password || updated.role !== 'author' || updated.isActive === false) {
+      throw serviceError('Author is no longer eligible for an invitation', 409);
+    }
+    return { _id: updated._id, name: updated.name, email: updated.email, role: updated.role, ...invitationStatus(updated) };
   }
 
   async updateUserRole(id, role) {

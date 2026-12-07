@@ -3,36 +3,36 @@ const authorService = require('../services/authorService');
 // @desc    Get all authors
 // @route   GET /api/authors
 // @access  Public
-const getAuthors = async (req, res) => {
+const getAuthors = async (req, res, next) => {
   try {
     const result = await authorService.listAuthors(req.query);
     res.json({ success: true, data: result.data, pagination: result.pagination });
   } catch (error) {
-    res.status(error.statusCode || 500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get author profile
 // @route   GET /api/authors/:id
 // @access  Public
-const getAuthorById = async (req, res) => {
+const getAuthorById = async (req, res, next) => {
   try {
     const author = await authorService.getAuthorById(req.params.id);
     res.json({ success: true, data: author });
   } catch (error) {
-    res.status(error.statusCode || 500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get author books
 // @route   GET /api/authors/:id/books
 // @access  Public
-const getAuthorBooks = async (req, res) => {
+const getAuthorBooks = async (req, res, next) => {
   try {
     const result = await authorService.getAuthorBooks(req.params.id, req.query);
     res.json({ success: true, data: result.data, pagination: result.pagination });
   } catch (error) {
-    res.status(error.statusCode || 500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 

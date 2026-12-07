@@ -4,9 +4,7 @@ const AuthIdentity = require('../models/AuthIdentity');
 
 class AuthRepository {
   findUserByEmail(email, options = {}) {
-    const query = User.findOne({ email });
-    if (options.includePassword) query.select('+password +authVersion');
-    return query;
+    return User.findExactEmail(email, options.includePassword ? '+password +authVersion' : '-password');
   }
 
   createUser(userData) {
@@ -40,17 +38,20 @@ class AuthRepository {
     const now = new Date();
     return User.updateOne({ _id: id, isActive: { $ne: false }, $or: [
       { passwordResetRequestedAt: { $exists: false } }, { passwordResetRequestedAt: { $lte: new Date(+now - 60000) } }
-    ] }, { passwordResetToken: tokenHash, passwordResetExpires: expiresAt, passwordResetRequestedAt: now });
+    ] }, { passwordResetToken: tokenHash, passwordResetExpires: expiresAt, passwordResetRequestedAt: now,
+      passwordResetPurpose: 'recovery' });
   }
 
   clearResetToken(id, tokenHash) {
-    return User.updateOne({ _id: id, passwordResetToken: tokenHash }, { $unset: { passwordResetToken: 1, passwordResetExpires: 1 } });
+    return User.updateOne({ _id: id, passwordResetToken: tokenHash }, {
+      $unset: { passwordResetToken: 1, passwordResetExpires: 1, passwordResetPurpose: 1 }
+    });
   }
 
   replacePassword(filter, passwordHash) {
     return User.findOneAndUpdate(filter, {
       $set: { password: passwordHash },
-      $unset: { passwordResetToken: 1, passwordResetExpires: 1 },
+      $unset: { passwordResetToken: 1, passwordResetExpires: 1, passwordResetPurpose: 1 },
       $inc: { authVersion: 1 }
     }, { returnDocument: 'after' }).select('+authVersion');
   }

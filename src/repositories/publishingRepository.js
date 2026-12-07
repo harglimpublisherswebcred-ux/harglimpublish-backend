@@ -6,8 +6,20 @@ class PublishingRepository {
     return PublishRequest.create(data);
   }
 
-  listActivePackages() {
-    return PublishPackage.find({ isActive: true }).sort({ sortOrder: 1, price: 1, createdAt: 1 });
+  async listActivePackages(filters = {}) {
+    const page = Math.min(Math.max(parseInt(filters.page, 10) || 1, 1), 100000);
+    const limit = Math.min(Math.max(parseInt(filters.limit, 10) || 100, 1), 100);
+    const query = { isActive: true };
+    const [data, total] = await Promise.all([
+      PublishPackage.find(query)
+        .select('name description price features tagline highlighted badge sortOrder isActive createdAt updatedAt')
+        .sort({ sortOrder: 1, price: 1, createdAt: 1, _id: 1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      PublishPackage.countDocuments(query)
+    ]);
+    return { data, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
   }
 
   async listPackages(filters = {}) {

@@ -448,7 +448,15 @@ paths:
       security:
         []
       parameters:
-        []
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
       requestBody:
         required: true
         content:
@@ -477,7 +485,11 @@ paths:
                     type: boolean
                     const: true
                   data:
-                    $ref: "#/components/schemas/AuthCredentials"
+                    oneOf:
+                      -
+                        $ref: "#/components/schemas/AuthCredentials"
+                      -
+                        $ref: "#/components/schemas/CookieSession"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -500,7 +512,15 @@ paths:
       security:
         []
       parameters:
-        []
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
       requestBody:
         required: true
         content:
@@ -528,7 +548,11 @@ paths:
                     type: boolean
                     const: true
                   data:
-                    $ref: "#/components/schemas/AuthCredentials"
+                    oneOf:
+                      -
+                        $ref: "#/components/schemas/AuthCredentials"
+                      -
+                        $ref: "#/components/schemas/CookieSession"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -551,7 +575,15 @@ paths:
       security:
         []
       parameters:
-        []
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
       requestBody:
         required: true
         content:
@@ -578,7 +610,11 @@ paths:
                     type: boolean
                     const: true
                   data:
-                    $ref: "#/components/schemas/AuthCredentials"
+                    oneOf:
+                      -
+                        $ref: "#/components/schemas/AuthCredentials"
+                      -
+                        $ref: "#/components/schemas/CookieSession"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -605,7 +641,15 @@ paths:
           bearerAuth:
             []
       parameters:
-        []
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
       requestBody:
         required: true
         content:
@@ -636,7 +680,11 @@ paths:
                     type: boolean
                     const: true
                   data:
-                    $ref: "#/components/schemas/AuthCredentials"
+                    oneOf:
+                      -
+                        $ref: "#/components/schemas/AuthCredentials"
+                      -
+                        $ref: "#/components/schemas/CookieSession"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -663,7 +711,15 @@ paths:
           bearerAuth:
             []
       parameters:
-        []
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
       requestBody:
         required: true
         content:
@@ -738,7 +794,15 @@ paths:
       security:
         []
       parameters:
-        []
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
       requestBody:
         required: true
         content:
@@ -801,7 +865,15 @@ paths:
           bearerAuth:
             []
       parameters:
-        []
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
       responses:
         200:
           description: Successful response.
@@ -858,7 +930,15 @@ paths:
           bearerAuth:
             []
       parameters:
-        []
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
       requestBody:
         required: false
         content:
@@ -927,65 +1007,14 @@ paths:
         []
       parameters:
         -
-          name: token
-          in: path
-          required: true
+          in: header
+          name: X-Auth-Mode
+          required: false
           schema:
             type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ResetPasswordRequest"
-            examples:
-              default:
-                summary: ResetPasswordRequest example
-                value:
-                  type: object
-                  required:
-                    - password
-                  properties:
-                    password:
-                      type: string
-                      minLength: 6
-      responses:
-        200:
-          description: Successful response.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - success
-                  - data
-                properties:
-                  success:
-                    type: boolean
-                    const: true
-                  data:
-                    $ref: "#/components/schemas/AuthCredentials"
-        400:
-          $ref: "#/components/responses/BadRequest"
-        401:
-          $ref: "#/components/responses/Unauthorized"
-        403:
-          $ref: "#/components/responses/Forbidden"
-        404:
-          $ref: "#/components/responses/NotFound"
-        429:
-          $ref: "#/components/responses/RateLimited"
-        500:
-          $ref: "#/components/responses/InternalServerError"
-    post:
-      tags:
-        - Authentication
-      summary: Reset password with token alias
-      description: "Reset password with token alias. Controller: authController.resetPassword. Authentication: Public. API routes are rate limited and return standard error envelopes."
-      operationId: post_api_auth_reset_password_token
-      security:
-        []
-      parameters:
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
         -
           name: token
           in: path
@@ -1024,7 +1053,84 @@ paths:
                     type: boolean
                     const: true
                   data:
-                    $ref: "#/components/schemas/AuthCredentials"
+                    oneOf:
+                      -
+                        $ref: "#/components/schemas/AuthCredentials"
+                      -
+                        $ref: "#/components/schemas/CookieSession"
+        400:
+          $ref: "#/components/responses/BadRequest"
+        401:
+          $ref: "#/components/responses/Unauthorized"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        429:
+          $ref: "#/components/responses/RateLimited"
+        500:
+          $ref: "#/components/responses/InternalServerError"
+    post:
+      tags:
+        - Authentication
+      summary: Reset password with token alias
+      description: "Reset password with token alias. Controller: authController.resetPassword. Authentication: Public. API routes are rate limited and return standard error envelopes."
+      operationId: post_api_auth_reset_password_token
+      security:
+        []
+      parameters:
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
+        -
+          name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+            examples:
+              default:
+                summary: ResetPasswordRequest example
+                value:
+                  type: object
+                  required:
+                    - password
+                  properties:
+                    password:
+                      type: string
+                      minLength: 6
+      responses:
+        200:
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    oneOf:
+                      -
+                        $ref: "#/components/schemas/AuthCredentials"
+                      -
+                        $ref: "#/components/schemas/CookieSession"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1049,7 +1155,15 @@ paths:
           bearerAuth:
             []
       parameters:
-        []
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
       requestBody:
         required: true
         content:
@@ -1086,7 +1200,11 @@ paths:
                     type: boolean
                     const: true
                   data:
-                    $ref: "#/components/schemas/AuthCredentials"
+                    oneOf:
+                      -
+                        $ref: "#/components/schemas/AuthCredentials"
+                      -
+                        $ref: "#/components/schemas/CookieSession"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1110,7 +1228,15 @@ paths:
           bearerAuth:
             []
       parameters:
-        []
+        -
+          in: header
+          name: X-Auth-Mode
+          required: false
+          schema:
+            type: string
+            enum:
+              - cookie
+          description: Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.
       requestBody:
         required: true
         content:
@@ -1147,7 +1273,11 @@ paths:
                     type: boolean
                     const: true
                   data:
-                    $ref: "#/components/schemas/AuthCredentials"
+                    oneOf:
+                      -
+                        $ref: "#/components/schemas/AuthCredentials"
+                      -
+                        $ref: "#/components/schemas/CookieSession"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1273,7 +1403,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/Book"
+                      $ref: "#/components/schemas/PublicBook"
                   pagination:
                     $ref: "#/components/schemas/Pagination"
         400:
@@ -1319,7 +1449,7 @@ paths:
                     type: boolean
                     const: true
                   data:
-                    $ref: "#/components/schemas/Book"
+                    $ref: "#/components/schemas/PublicBook"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1365,7 +1495,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/Book"
+                      $ref: "#/components/schemas/PublicBook"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -1842,7 +1972,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/Book"
+                      $ref: "#/components/schemas/PublicBook"
                   pagination:
                     $ref: "#/components/schemas/Pagination"
         400:
@@ -2087,47 +2217,21 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-                      -
-                        _id: 66b4f5a2a44d2c0012a9c102
-                        name: Business Books
-                        slug: business-books
-                        active: true
-                        featured: true
-                        bookCount: 12
-                    pagination:
-                      total: 1
-                      page: 1
-                      limit: 10
-                      pages: 1
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-                      -
-                        _id: 66b4f5a2a44d2c0012a9c102
-                        name: Business Books
-                        slug: business-books
-                        active: true
-                        featured: true
-                        bookCount: 12
-                    pagination:
-                      total: 1
-                      page: 1
-                      limit: 10
-                      pages: 1
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PublicBook"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -5011,7 +5115,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/Book"
+                      $ref: "#/components/schemas/PublicBook"
                   pagination:
                     $ref: "#/components/schemas/Pagination"
         400:
@@ -6555,37 +6659,49 @@ paths:
       tags:
         - Publishing
       summary: List publish packages
-      description: "List publish packages. Controller: publishController.getPublishPackages. Authentication: Public. API routes are rate limited and return standard error envelopes."
+      description: "List publish packages. Controller: publishController.getPublishPackages. Authentication: Public. API routes are rate limited and return standard error envelopes. Returns active packages. Defaults to 100 items and caps each page at 100."
       operationId: get_api_publish_packages
       security:
         []
       parameters:
-        []
+        -
+          name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
       responses:
         200:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                  - pagination
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PublishPackage"
+                  pagination:
+                    $ref: "#/components/schemas/Pagination"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -7808,7 +7924,7 @@ paths:
       tags:
         - Admin Users
       summary: Create user or invite author
-      description: "Create user or invite author. Controller: adminController.createUser. Authentication: Admin. API routes are rate limited and return standard error envelopes. Password remains required for ordinary users. For role=author only, omitting password creates a seven-day set-password invitation and grants dashboard access when paid gating is enabled."
+      description: "Create user or invite author. Controller: adminController.createUser. Authentication: Admin. API routes are rate limited and return standard error envelopes. A passwordless author is queued for a seven-day set-password invitation. An exact existing author match is returned with 200 and reused=true. 201 confirms account creation. Poll the user detail for emailDeliveryStatus."
       operationId: post_api_admin_users
       security:
         -
@@ -7833,29 +7949,35 @@ paths:
                   isActive: true
       responses:
         200:
+          description: Existing author reused.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/InvitedAuthor"
+        201:
           description: Successful response.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/InvitedAuthor"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -7864,6 +7986,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
@@ -7957,7 +8081,7 @@ paths:
       tags:
         - Admin Users
       summary: Resend author set-password invitation
-      description: "Resend author set-password invitation. Controller: adminController.resendAuthorInvite. Authentication: Admin. API routes are rate limited and return standard error envelopes. Returns 409 after the author has set a password."
+      description: "Resend author set-password invitation. Controller: adminController.resendAuthorInvite. Authentication: Admin. API routes are rate limited and return standard error envelopes. A new queued invitation supersedes the previous link. Pending or concurrent requests reuse the current job. Returns 409 for inactive authors or after a password has been set."
       operationId: post_api_admin_users_id_resend_invite
       security:
         -
@@ -7976,25 +8100,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/InvitedAuthor"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -8003,6 +8118,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         404:
           $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
         429:
           $ref: "#/components/responses/RateLimited"
         500:
@@ -8012,7 +8129,7 @@ paths:
       tags:
         - Admin Users
       summary: Get user
-      description: "Get user. Controller: adminController.getUser. Authentication: Admin. API routes are rate limited and return standard error envelopes."
+      description: "Get user. Controller: adminController.getUser. Authentication: Admin. API routes are rate limited and return standard error envelopes. Includes emailDeliveryStatus when an author invitation is tracked."
       operationId: get_api_admin_users_id
       security:
         -
@@ -8031,25 +8148,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                success:
-                  value:
-                    success: true
-                    data:
-
-        201:
-          description: Created successfully where applicable.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiSuccess"
-              examples:
-                created:
-                  value:
-                    success: true
-                    data:
-
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    $ref: "#/components/schemas/InvitedAuthor"
         400:
           $ref: "#/components/responses/BadRequest"
         401:
@@ -8687,7 +8795,7 @@ paths:
       tags:
         - Admin Core
       summary: List author applications
-      description: "List author applications. Controller: authorApplicationController.listAuthorApplications. Authentication: Admin. API routes are rate limited and return standard error envelopes."
+      description: "List author applications. Controller: authorApplicationController.listAuthorApplications. Authentication: Admin. API routes are rate limited and return standard error envelopes. Indexed text search over application names and email. Defaults to 25, maximum 100."
       operationId: get_api_admin_author_applications
       security:
         -
@@ -8696,6 +8804,35 @@ paths:
       parameters:
         -
           name: status
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        -
+          name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+        -
+          name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        -
+          name: q
           in: query
           required: false
           schema:
@@ -18217,6 +18354,136 @@ components:
           type: string
           format: binary
           description: "Multipart field name: document. Allowed MIME types: application/pdf, application/msword, application/vnd.openxmlformats-officedocument.wordprocessingml.document. Default max size: 25MB unless UPLOAD_MAX_BYTES is configured."
+    PublicBook:
+      type: object
+      additionalProperties: false
+      properties:
+        _id:
+          type: string
+        title:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        author:
+          oneOf:
+            -
+              type: string
+            -
+              $ref: "#/components/schemas/PublicAuthor"
+            -
+              type: null
+        category:
+          oneOf:
+            -
+              type: string
+            -
+              $ref: "#/components/schemas/Category"
+            -
+              type: null
+        price:
+          type: number
+        coverImage:
+          type: string
+        stock:
+          type: integer
+        ratings:
+          type: number
+        reviewCount:
+          type: integer
+        status:
+          type: string
+          enum:
+            - draft
+            - published
+            - archived
+        discountPrice:
+          type: number
+        isBestseller:
+          type: boolean
+        isFeatured:
+          type: boolean
+        isNewRelease:
+          type: boolean
+        isbn:
+          type: string
+        language:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Optional Unicode language name. Omit to preserve an existing or unknown value.
+        pages:
+          type: integer
+        format:
+          type: string
+          enum:
+            - hardcover
+            - paperback
+            - ebook
+            - audiobook
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        mrp:
+          type: number
+    CookieSession:
+      type: object
+      additionalProperties: false
+      required:
+        - user
+        - refreshTokenExpiresAt
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        refreshTokenExpiresAt:
+          type: string
+          format: date-time
+    InvitedAuthor:
+      type: object
+      properties:
+        _id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+            - visitor
+            - reader
+            - author
+            - admin
+        profilePicture:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        reused:
+          type: boolean
+        invited:
+          type: boolean
+        emailSent:
+          type: boolean
+          description: Provider accepted delivery or confirmed it. Use emailDeliveryStatus for the latest state.
+        emailDeliveryStatus:
+          type: string
+          enum:
+            - queued
+            - accepted
+            - delivered
+            - failed
+            - unconfirmed
+            - superseded
+            - untracked
   responses:
     BadRequest:
       description: Invalid input or business rule failure.

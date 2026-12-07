@@ -40,8 +40,8 @@ class PublishingService {
     });
   }
 
-  listActivePackages() {
-    return this.repository.listActivePackages();
+  listActivePackages(filters) {
+    return this.repository.listActivePackages(filters);
   }
 
   listPackages(filters = {}) {

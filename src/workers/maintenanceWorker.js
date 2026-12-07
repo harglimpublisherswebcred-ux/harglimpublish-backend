@@ -3,6 +3,7 @@ const paymentService = require('../services/paymentService');
 const inventoryService = require('../services/inventoryService');
 const notificationService = require('../services/notificationService');
 const eventWorker = require('./eventWorker');
+const { processInvitations } = require('../services/authorInvitationService');
 const logger = require('../utils/logger');
 
 const DEFAULT_INTERVAL_MS = 5 * 60 * 1000;
@@ -36,17 +37,19 @@ class MaintenanceWorker {
     if (this.running) return { skipped: true };
     this.running = true;
     try {
-      const [payments, reservations, notifications] = await Promise.all([
+      const [payments, reservations, notifications, invitations] = await Promise.all([
         this.expirePayments(now),
         inventoryService.expireReservations(now, { reason: 'Reservation expired by maintenance worker' }),
-        this.retryFailedNotifications()
+        this.retryFailedNotifications(),
+        processInvitations({ now })
       ]);
       const jobs = await eventWorker.process({ now, limit: DEFAULT_BATCH_LIMIT });
       const result = {
         expiredPayments: payments,
         expiredReservations: reservations.length || 0,
         retriedNotifications: notifications,
-        eventJobsProcessed: jobs.length
+        eventJobsProcessed: jobs.length,
+        invitationJobsProcessed: invitations
       };
       this.logger.info('maintenance_worker.completed', result);
       return result;

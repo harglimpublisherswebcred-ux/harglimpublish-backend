@@ -312,7 +312,14 @@
             "auth": {
               "type": "noauth"
             },
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/register",
               "host": [
@@ -354,7 +361,14 @@
             "auth": {
               "type": "noauth"
             },
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
               "host": [
@@ -396,7 +410,14 @@
             "auth": {
               "type": "noauth"
             },
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/google",
               "host": [
@@ -438,7 +459,14 @@
             "auth": {
               "type": "noauth"
             },
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/refresh",
               "host": [
@@ -480,7 +508,14 @@
             "auth": {
               "type": "noauth"
             },
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/logout",
               "host": [
@@ -522,7 +557,14 @@
             "auth": {
               "type": "noauth"
             },
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/forgot-password",
               "host": [
@@ -561,7 +603,14 @@
           "request": {
             "method": "GET",
             "description": "Get current user. Controller: authController.getMe. Authentication: Bearer. API routes are rate limited and return standard error envelopes.",
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/me",
               "host": [
@@ -591,7 +640,14 @@
           "request": {
             "method": "PUT",
             "description": "Update current user profile alias. Controller: userController.updateCurrentUserProfile. Authentication: Bearer. API routes are rate limited and return standard error envelopes. Compatibility alias for PUT /api/users/me and PUT /api/users/{id}.",
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/me",
               "host": [
@@ -633,7 +689,14 @@
             "auth": {
               "type": "noauth"
             },
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/reset-password/:token",
               "host": [
@@ -676,7 +739,14 @@
             "auth": {
               "type": "noauth"
             },
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/reset-password/:token",
               "host": [
@@ -716,7 +786,14 @@
           "request": {
             "method": "PUT",
             "description": "Change current user password. Controller: authController.changePassword. Authentication: Bearer. API routes are rate limited and return standard error envelopes.",
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/change-password",
               "host": [
@@ -755,7 +832,14 @@
           "request": {
             "method": "POST",
             "description": "Change current user password alias. Controller: authController.changePassword. Authentication: Bearer. API routes are rate limited and return standard error envelopes.",
-            "header": [],
+            "header": [
+              {
+                "key": "X-Auth-Mode",
+                "value": "",
+                "description": "Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.",
+                "disabled": true
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/change-password",
               "host": [
@@ -4152,7 +4236,7 @@
           "name": "List publish packages",
           "request": {
             "method": "GET",
-            "description": "List publish packages. Controller: publishController.getPublishPackages. Authentication: Public. API routes are rate limited and return standard error envelopes.",
+            "description": "List publish packages. Controller: publishController.getPublishPackages. Authentication: Public. API routes are rate limited and return standard error envelopes. Returns active packages. Defaults to 100 items and caps each page at 100.",
             "auth": {
               "type": "noauth"
             },
@@ -4166,7 +4250,18 @@
                 "api",
                 "publish-packages"
               ],
-              "query": []
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "disabled": true
+                }
+              ]
             }
           },
           "event": [
@@ -4503,7 +4598,7 @@
           "name": "List author applications",
           "request": {
             "method": "GET",
-            "description": "List author applications. Controller: authorApplicationController.listAuthorApplications. Authentication: Admin. API routes are rate limited and return standard error envelopes.",
+            "description": "List author applications. Controller: authorApplicationController.listAuthorApplications. Authentication: Admin. API routes are rate limited and return standard error envelopes. Indexed text search over application names and email. Defaults to 25, maximum 100.",
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/admin/author-applications",
@@ -4518,6 +4613,26 @@
               "query": [
                 {
                   "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "10",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "q",
                   "value": "",
                   "disabled": true
                 }
@@ -5503,7 +5618,7 @@
           "name": "Create user or invite author",
           "request": {
             "method": "POST",
-            "description": "Create user or invite author. Controller: adminController.createUser. Authentication: Admin. API routes are rate limited and return standard error envelopes. Password remains required for ordinary users. For role=author only, omitting password creates a seven-day set-password invitation and grants dashboard access when paid gating is enabled.",
+            "description": "Create user or invite author. Controller: adminController.createUser. Authentication: Admin. API routes are rate limited and return standard error envelopes. A passwordless author is queued for a seven-day set-password invitation. An exact existing author match is returned with 200 and reused=true. 201 confirms account creation. Poll the user detail for emailDeliveryStatus.",
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/admin/users",
@@ -5542,7 +5657,7 @@
           "name": "Resend author set-password invitation",
           "request": {
             "method": "POST",
-            "description": "Resend author set-password invitation. Controller: adminController.resendAuthorInvite. Authentication: Admin. API routes are rate limited and return standard error envelopes. Returns 409 after the author has set a password.",
+            "description": "Resend author set-password invitation. Controller: adminController.resendAuthorInvite. Authentication: Admin. API routes are rate limited and return standard error envelopes. A new queued invitation supersedes the previous link. Pending or concurrent requests reuse the current job. Returns 409 for inactive authors or after a password has been set.",
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/admin/users/:id/resend-invite",
@@ -5574,7 +5689,7 @@
           "name": "Get user",
           "request": {
             "method": "GET",
-            "description": "Get user. Controller: adminController.getUser. Authentication: Admin. API routes are rate limited and return standard error envelopes.",
+            "description": "Get user. Controller: adminController.getUser. Authentication: Admin. API routes are rate limited and return standard error envelopes. Includes emailDeliveryStatus when an author invitation is tracked.",
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/admin/users/:id",

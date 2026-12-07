@@ -1,4 +1,5 @@
 const authService = require('../services/authService');
+const { REFRESH_COOKIE, isCookieMode, readCookie, sendSession, clearSession } = require('../middleware/sessionCookies');
 
 const requestContext = (req) => ({
   userAgent: req.get('user-agent'),
@@ -19,7 +20,7 @@ const sendAuthError = (res, error) => {
 const registerUser = async (req, res) => {
   try {
     const data = await authService.register(req.body, requestContext(req));
-    res.status(201).json({ success: true, data });
+    sendSession(req, res, data, 201);
   } catch (error) {
     sendAuthError(res, error);
   }
@@ -31,7 +32,7 @@ const registerUser = async (req, res) => {
 const loginUser = async (req, res) => {
   try {
     const data = await authService.login(req.body, requestContext(req));
-    res.json({ success: true, data });
+    sendSession(req, res, data);
   } catch (error) {
     sendAuthError(res, error);
   }
@@ -43,7 +44,7 @@ const loginUser = async (req, res) => {
 const googleLogin = async (req, res) => {
   try {
     const data = await authService.loginWithGoogle(req.body, requestContext(req));
-    res.json({ success: true, data });
+    sendSession(req, res, data);
   } catch (error) {
     sendAuthError(res, error);
   }
@@ -63,12 +64,17 @@ const getMe = async (req, res) => {
 
 const refreshToken = async (req, res) => {
   try {
+    const cookieMode = isCookieMode(req);
+    const refreshToken = cookieMode ? readCookie(req, REFRESH_COOKIE) : req.body?.refreshToken;
+    if (cookieMode && !refreshToken) {
+      return res.status(401).json({ success: false, message: 'Invalid or expired refresh token' });
+    }
     const data = await authService.refresh({
       userId: req.user && req.user.id,
       authVersion: req.user?.authVersion,
-      refreshToken: req.body && req.body.refreshToken
+      refreshToken
     }, requestContext(req));
-    res.json({ success: true, data });
+    sendSession(req, res, data);
   } catch (error) {
     sendAuthError(res, error);
   }
@@ -78,9 +84,10 @@ const logoutUser = async (req, res) => {
   try {
     const data = await authService.logout({
       userId: req.user && req.user.id,
-      refreshToken: req.body && req.body.refreshToken,
+      refreshToken: isCookieMode(req) ? readCookie(req, REFRESH_COOKIE) : req.body?.refreshToken,
       all: req.body && req.body.all
     });
+    if (isCookieMode(req)) clearSession(res);
     res.json({ success: true, data });
   } catch (error) {
     sendAuthError(res, error);
@@ -97,7 +104,7 @@ const forgotPassword = async (req, res) => {
 
 const resetPassword = async (req, res) => {
   try {
-    res.json({ success: true, data: await authService.resetPassword(req.params.token, req.body.password, requestContext(req)) });
+    sendSession(req, res, await authService.resetPassword(req.params.token, req.body.password, requestContext(req)));
   } catch (error) {
     sendAuthError(res, error);
   }
@@ -106,7 +113,7 @@ const resetPassword = async (req, res) => {
 const changePassword = async (req, res) => {
   try {
     const data = await authService.changePassword(req.user.id, req.body.currentPassword, req.body.password, requestContext(req));
-    res.json({ success: true, data });
+    sendSession(req, res, data);
   } catch (error) {
     sendAuthError(res, error);
   }

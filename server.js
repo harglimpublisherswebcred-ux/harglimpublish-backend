@@ -109,7 +109,12 @@ app.use((req, res, next) => {
   next();
 });
 app.use(helmet());
+app.use('/api/auth', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 app.use(cors(buildCorsOptions()));
+app.use('/api', require('./src/middleware/sessionCookies').validateCookieMode);
 app.use(express.json({ limit: bodyLimit }));
 app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
 app.use(compression());

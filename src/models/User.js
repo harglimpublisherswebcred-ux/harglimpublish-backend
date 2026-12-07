@@ -39,6 +39,8 @@ const userSchema = new mongoose.Schema(
     },
     email: {
       type: String,
+      trim: true,
+      lowercase: true,
       required: [true, 'Please add an email'],
       unique: true,
       match: [
@@ -61,6 +63,22 @@ const userSchema = new mongoose.Schema(
     },
     authVersion: { type: Number, default: 0, select: false },
     passwordResetRequestedAt: { type: Date, select: false },
+    passwordResetPurpose: { type: String, select: false },
+    authorInvitation: {
+      type: new mongoose.Schema({
+        id: String,
+        recipient: String,
+        from: String,
+        origin: String,
+        status: String,
+        providerId: String,
+        providerEvent: String,
+        attempts: Number,
+        requestedAt: Date,
+        availableAt: Date
+      }, { _id: false }),
+      select: false
+    },
     role: {
       type: String,
       enum: ['visitor', 'reader', 'author', 'admin'],
@@ -129,6 +147,21 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
 userSchema.index({ role: 1, isActive: 1, createdAt: -1 });
 userSchema.index({ createdAt: -1 });
 userSchema.index({ passwordResetToken: 1 }, { sparse: true });
+userSchema.index({ 'authorInvitation.availableAt': 1 }, { sparse: true });
+const emailCollation = { locale: 'en', strength: 2 };
+userSchema.index({ email: 1 }, { unique: true, collation: emailCollation, name: 'unique_email_case_insensitive' });
+
+userSchema.statics.findExactEmail = async function findExactEmail(email, fields) {
+  const users = await this.find({ email: String(email).trim().toLowerCase() })
+    .collation(emailCollation).select(fields).limit(2);
+  if (users.length > 1) {
+    const error = new Error('Account identity requires administrative review');
+    error.code = 'AMBIGUOUS_EMAIL';
+    error.statusCode = 409;
+    throw error;
+  }
+  return users[0] || null;
+};
 
 module.exports = mongoose.model('User', userSchema);
 

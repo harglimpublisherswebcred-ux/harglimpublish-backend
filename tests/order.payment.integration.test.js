@@ -160,12 +160,10 @@ describe('Order payment bridge integration', () => {
     book.deliveryCharges = 50;
     await book.save();
 
-    const checkout = await orderPaymentBridgeService.createOrderWithPaymentIntent({
-      user,
-      items: [{ bookId: book._id, quantity: 2 }],
-      shippingAddress,
-      paymentMethod: 'UPI'
-    });
+    const res = createMockResponse();
+    await createOrder({ user, body: { items: [{ bookId: book._id, quantity: 2 }], shippingAddress, paymentMethod: 'UPI' } }, res);
+    expect(res.status).toHaveBeenCalledWith(201);
+    const checkout = res.json.mock.calls[0][0].data;
     const persisted = await Order.findById(checkout.order._id).lean();
 
     expect(persisted.items[0].royaltyPerCopySnapshot).toBe(300);
@@ -173,6 +171,12 @@ describe('Order payment bridge integration', () => {
     expect(persisted.items[0].platformChargesSnapshot).toBe(30);
     expect(persisted.items[0].deliveryChargesSnapshot).toBe(50);
     expect(persisted.items[0].royaltyPercentage).toBeUndefined();
+
+    const item = checkout.order.items[0];
+    expect(item).toMatchObject({ quantity: 2, price: 500 });
+    for (const field of ['royaltyPerCopySnapshot', 'printingCostSnapshot', 'platformChargesSnapshot', 'deliveryChargesSnapshot']) {
+      expect(item).not.toHaveProperty(field);
+    }
   });
 
   it('submits UTR through existing endpoint and syncs legacy order fields', async () => {

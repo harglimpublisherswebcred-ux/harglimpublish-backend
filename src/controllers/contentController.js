@@ -2,18 +2,18 @@ const contentService = require('../services/contentService');
 
 const sendContent = (res, content) => res.json({ success: true, data: content, ...content });
 
-const getContent = async (req, res) => {
+const getContent = async (req, res, next) => {
   try {
     res.set('Cache-Control', 'no-cache');
     sendContent(res, await contentService.getGlobalContent());
   } catch (error) {
-    res.status(error.statusCode || 500).json({ success: false, message: error.message });
+    next(error);
   }
 };
 
 const getAdminContent = async (req, res) => {
   try {
-    res.set('Cache-Control', 'no-cache');
+    res.set('Cache-Control', 'no-store');
     sendContent(res, await contentService.getAdminContent());
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });

@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const Book = require('../models/Book');
 const Order = require('../models/Order');
+const { PUBLIC_BOOK_FIELDS } = require('../utils/publicBook');
 
 class AuthorRepository {
   findAuthors(filter, { skip, limit }) {
@@ -28,7 +29,7 @@ class AuthorRepository {
 
   findPublishedBooksByAuthor(authorId, { sort, skip, limit }) {
     return Book.find({ author: authorId, status: 'published' })
-      .select('-royaltyPercentage -reservedStock -printingCost -platformCharges -deliveryCharges')
+      .select(PUBLIC_BOOK_FIELDS)
       .populate('category', 'name slug')
       .sort(sort)
       .skip(skip)

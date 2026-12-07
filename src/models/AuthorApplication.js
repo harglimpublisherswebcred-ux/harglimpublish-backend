@@ -57,6 +57,8 @@ const authorApplicationSchema = new mongoose.Schema(
   }
 );
 
-authorApplicationSchema.index({ status: 1, createdAt: -1 });
+authorApplicationSchema.index({ status: 1, createdAt: -1, _id: -1 });
+authorApplicationSchema.index({ createdAt: -1, _id: -1 });
+authorApplicationSchema.index({ fullName: 'text', penName: 'text', email: 'text' });
 
 module.exports = mongoose.model('AuthorApplication', authorApplicationSchema);

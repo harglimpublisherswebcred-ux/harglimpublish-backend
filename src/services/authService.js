@@ -207,8 +207,12 @@ class AuthService {
 
   async forgotPassword(email) {
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
-    const user = normalizedEmail.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
-      ? await this.repository.findUserByEmail(normalizedEmail) : null;
+    if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return { message: RESET_REPLY };
+    const user = await this.repository.findUserByEmail(normalizedEmail).catch(error => {
+      if (error.code !== 'AMBIGUOUS_EMAIL') throw error;
+      logger.warn('auth.password_reset_ambiguous_identity');
+      return null;
+    });
     if (!user || user.isActive === false) return { message: RESET_REPLY };
     const resetToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = hashToken(resetToken);
@@ -231,7 +235,9 @@ class AuthService {
   async resetPassword(token, password, context = {}) {
     if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw serviceError('Invalid or expired reset token', 400);
     const user = await this.replacePassword({ passwordResetToken: hashToken(token), passwordResetExpires: { $gt: new Date() },
-      isActive: { $ne: false } }, password);
+      isActive: { $ne: false },
+      $or: [{ passwordResetPurpose: { $ne: 'author-invite' } }, { role: 'author', password: { $in: [null, ''] } }]
+    }, password);
     if (!user) throw serviceError('Invalid or expired reset token', 400);
     return this.issueTokens(user, context);
   }

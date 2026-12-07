@@ -1,4 +1,5 @@
 const { endpointInventory } = require('./apiInventory');
+const { PUBLIC_BOOK_FIELDS } = require('../utils/publicBook');
 const { EVENT_CATALOG } = require('../events/eventCatalog');
 const { MAX_BOOK_LANGUAGE_LENGTH } = require('../utils/bookLanguage');
 
@@ -1632,6 +1633,33 @@ function securityFor(endpoint) {
 
 const ref = (name) => ({ $ref: `#/components/schemas/${name}` });
 const arrayOf = (name) => ({ type: 'array', items: ref(name) });
+schemas.PublicBook = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    ...Object.fromEntries(Object.entries(schemas.Book.properties).filter(([field]) => PUBLIC_BOOK_FIELDS.split(' ').includes(field))),
+    mrp: { type: 'number' },
+    author: { oneOf: [{ type: 'string' }, ref('PublicAuthor'), { type: 'null' }] },
+    category: { oneOf: [{ type: 'string' }, ref('Category'), { type: 'null' }] }
+  }
+};
+schemas.CookieSession = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['user', 'refreshTokenExpiresAt'],
+  properties: { user: ref('User'), refreshTokenExpiresAt: { type: 'string', format: 'date-time' } }
+};
+schemas.InvitedAuthor = {
+  type: 'object',
+  properties: {
+    ...schemas.User.properties,
+    reused: { type: 'boolean' },
+    invited: { type: 'boolean' },
+    emailSent: { type: 'boolean', description: 'Provider accepted delivery or confirmed it. Use emailDeliveryStatus for the latest state.' },
+    emailDeliveryStatus: { type: 'string', enum: ['queued', 'accepted', 'delivered', 'failed', 'unconfirmed', 'superseded', 'untracked'] }
+  }
+};
+const authSession = { oneOf: [ref('AuthCredentials'), ref('CookieSession')] };
 const bookEnvelopeData = { type: 'object', required: ['book'], properties: { book: ref('Book') } };
 const envelope = (data, paginated = false) => ({
   type: 'object', required: ['success', 'data', ...(paginated ? ['pagination'] : [])],
@@ -1640,12 +1668,12 @@ const envelope = (data, paginated = false) => ({
 
 const successContracts = {
   'authController.forgotPassword': [200, { type: 'object', required: ['message'], properties: { message: { type: 'string' } } }],
-  'authController.registerUser': [201, ref('AuthCredentials')],
-  'authController.loginUser': [200, ref('AuthCredentials')],
-  'authController.googleLogin': [200, ref('AuthCredentials')],
-  'authController.refreshToken': [200, ref('AuthCredentials')],
-  'authController.resetPassword': [200, ref('AuthCredentials')],
-  'authController.changePassword': [200, ref('AuthCredentials')],
+  'authController.registerUser': [201, authSession],
+  'authController.loginUser': [200, authSession],
+  'authController.googleLogin': [200, authSession],
+  'authController.refreshToken': [200, authSession],
+  'authController.resetPassword': [200, authSession],
+  'authController.changePassword': [200, authSession],
   'orderController.createOrder': [201, {
     type: 'object', required: ['order', 'payment'],
     properties: { order: ref('Order'), payment: { type: 'object', required: ['amount'],
@@ -1666,11 +1694,16 @@ const successContracts = {
   'manualRoyaltyController.getAdminStatement': [200, ref('ManualRoyaltyStatement')],
   'manualRoyaltyController.voidStatement': [200, ref('ManualRoyaltyStatement')],
   'manualRoyaltyController.listMyStatements': [200, arrayOf('ManualRoyaltyStatement'), true],
-  'bookController.getBooks': [200, arrayOf('Book'), true],
-  'bookController.getBookBySlug': [200, ref('Book')],
-  'bookController.getRelatedBooks': [200, arrayOf('Book')],
-  'bookController.searchBooks': [200, arrayOf('Book'), true],
-  'authorController.getAuthorBooks': [200, arrayOf('Book'), true],
+  'bookController.getBooks': [200, arrayOf('PublicBook'), true],
+  'bookController.getBookBySlug': [200, ref('PublicBook')],
+  'bookController.getRelatedBooks': [200, arrayOf('PublicBook')],
+  'bookController.searchBooks': [200, arrayOf('PublicBook'), true],
+  'categoryController.getCategoryBooks': [200, arrayOf('PublicBook'), true],
+  'authorController.getAuthorBooks': [200, arrayOf('PublicBook'), true],
+  'publishController.getPublishPackages': [200, arrayOf('PublishPackage'), true],
+  'adminController.createUser': [201, ref('InvitedAuthor')],
+  'adminController.getUser': [200, ref('InvitedAuthor')],
+  'adminController.resendAuthorInvite': [200, ref('InvitedAuthor')],
   'authorBookController.getMyBooks': [200, arrayOf('Book'), true],
   'authorBookController.createBookDraft': [201, bookEnvelopeData],
   'authorBookController.updateBookDraft': [200, bookEnvelopeData],
@@ -1720,6 +1753,11 @@ function buildOpenApiSpec() {
       || endpoint.controller === 'publishController.createPublishRequest';
     const manualCreate = endpoint.controller === 'manualRoyaltyController.createStatement';
     const checkout = endpoint.controller === 'orderController.createOrder';
+    const createUser = endpoint.controller === 'adminController.createUser';
+    if (createUser) responses[200] = {
+      description: 'Existing author reused.',
+      content: { 'application/json': { schema: envelope(ref('InvitedAuthor')) } }
+    };
     const privateCollection = ['userController.getUserLibrary', 'userController.getUserWishlist'].includes(endpoint.controller);
     const upload = endpoint.body?.startsWith('Multipart');
     if (upload) {
@@ -1732,7 +1770,8 @@ function buildOpenApiSpec() {
     }
     if (endpoint.tag === 'Admin Categories'
       || endpoint.path.includes('/operations/payments')
-      || endpoint.path.endsWith('/publishing-terms/accept') || termsSubmission || manualCreate || checkout) {
+      || endpoint.path.endsWith('/publishing-terms/accept') || termsSubmission || manualCreate || checkout
+      || createUser || endpoint.controller === 'adminController.resendAuthorInvite') {
       responses[409] = { $ref: '#/components/responses/Conflict' };
     }
 
@@ -1744,6 +1783,9 @@ function buildOpenApiSpec() {
       security: securityFor(endpoint),
       parameters: [
         ...authHeaderFor(endpoint),
+        ...(endpoint.path.startsWith('/api/auth/') ? [{ in: 'header', name: 'X-Auth-Mode', required: false,
+          schema: { type: 'string', enum: ['cookie'] },
+          description: 'Opt in to secure session cookies when enabled. Send browser credentials and an allowed Origin on writes.' }] : []),
         ...(endpoint.params || []).map(parameterFor),
         ...(endpoint.query || []).map(name => endpoint.controller === 'manualRoyaltyController.listAdminStatements' && name === 'status'
           ? { ...queryFor(name), schema: { type: 'string', enum: ['RECORDED', 'VOID'] } }

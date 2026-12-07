@@ -2,6 +2,8 @@ jest.setTimeout(600000); // 10 minutes for MongoDB download
 const request = require('supertest');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
+process.env.CORS_ORIGINS = 'https://staging.harglimpublishers.com';
+process.env.CORS_ALLOW_CREDENTIALS = 'true';
 const app = require('../server');
 const User = require('../src/models/User');
 const AuthSession = require('../src/models/AuthSession');
@@ -69,6 +71,47 @@ test('production recovery responds generically and delivers only to existing act
   } finally {
     process.env.NODE_ENV = originalEnv;
     delivery.mockRestore();
+  }
+});
+
+test('opt-in cookie login rotates sessions and rejects cross-origin writes while bearer login still works', async () => {
+  const keys = ['AUTH_COOKIE_MODE_ENABLED', 'AUTH_COOKIE_SAME_SITE', 'CORS_ORIGINS', 'CORS_ALLOW_CREDENTIALS'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const origin = 'https://staging.harglimpublishers.com';
+  Object.assign(process.env, {
+    AUTH_COOKIE_MODE_ENABLED: 'true', AUTH_COOKIE_SAME_SITE: 'none',
+    CORS_ORIGINS: origin, CORS_ALLOW_CREDENTIALS: 'true'
+  });
+  try {
+    const email = 'cookie-reader@example.com';
+    const password = 'cookie-password-123';
+    await User.create({ name: 'Cookie Reader', email, password });
+    const mode = { Origin: origin, 'X-Auth-Mode': 'cookie' };
+    const legacy = await request(app).post('/api/auth/login').send({ email, password }).expect(200);
+    expect(legacy.body.data.token).toBeDefined();
+    expect(legacy.headers['set-cookie']).toBeUndefined();
+    await request(app).post('/api/auth/login').set('X-Auth-Mode', 'cookie').send({ email, password }).expect(403);
+    const login = await request(app).post('/api/auth/login').set(mode).send({ email, password }).expect(200);
+    expect(login.body.data.token).toBeUndefined();
+    expect(login.body.data.refreshToken).toBeUndefined();
+    expect(login.headers['cache-control']).toBe('no-store');
+    expect(login.headers['access-control-allow-credentials']).toBe('true');
+    const cookies = (result) => result.headers['set-cookie'].map(cookie => cookie.split(';')[0]).join('; ');
+    for (const cookie of login.headers['set-cookie']) expect(cookie).toMatch(/HttpOnly; Secure; SameSite=None/);
+    await request(app).get('/api/auth/me').set(mode).set('Cookie', cookies(login)).expect(200);
+    await request(app).get('/api/auth/me').set('Cookie', cookies(login)).expect(401);
+    await request(app).post('/api/auth/logout').set({ ...mode, Origin: 'https://untrusted.example' })
+      .set('Cookie', cookies(login)).expect(403);
+    const refreshed = await request(app).post('/api/auth/refresh').set(mode).set('Cookie', cookies(login)).expect(200);
+    await request(app).post('/api/auth/refresh').set(mode).set('Cookie', cookies(login)).expect(401);
+    const logout = await request(app).post('/api/auth/logout').set(mode).set('Cookie', cookies(refreshed)).expect(200);
+    expect(logout.headers['set-cookie']).toHaveLength(2);
+    await request(app).post('/api/auth/refresh').set(mode).set('Cookie', cookies(refreshed)).expect(401);
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
   }
 });
 

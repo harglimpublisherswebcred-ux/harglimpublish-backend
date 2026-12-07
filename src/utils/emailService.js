@@ -2,37 +2,42 @@ const { Resend } = require('resend');
 const { URL } = require('url');
 const logger = require('./logger');
 
-const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
+const { getEmailConfig, getResetOrigin } = require('../config/email');
 
-const sendEmail = async ({ to, subject, html }) => {
+const safeProviderValue = (value) => typeof value === 'string' && /^[a-z0-9_-]{1,100}$/i.test(value) ? value : undefined;
+
+const callResend = async (event, operation) => {
+  const { key } = getEmailConfig();
+  if (!key) return { configured: false };
   try {
-    if (process.env.NODE_ENV === 'test') return true;
-    if (!resend || !process.env.RESEND_API_KEY) {
-      logger.warn('RESEND_API_KEY is not set. Email not sent.');
-      return false;
-    }
-
-    const result = await resend.emails.send({
-      from: process.env.FROM_EMAIL || 'onboarding@resend.dev',
-      to,
-      subject,
-      html,
-    });
-
-    if (result.error) throw new Error(result.error.message || 'Email provider rejected the request');
-    logger.info('email.sent');
-    return true;
+    const result = await operation(new Resend(key));
+    const metadata = {
+      name: safeProviderValue(result.error?.name),
+      statusCode: Number.isInteger(result.error?.statusCode) ? result.error.statusCode : undefined,
+      providerRequestId: safeProviderValue(result.headers?.['x-request-id'] || result.headers?.['request-id'])
+    };
+    if (result.error) logger.warn(event, metadata);
+    return { data: result.data, ...metadata };
   } catch (error) {
-    logger.error('email.delivery_failed', { name: error.name });
-    return false;
+    logger.warn(event, { name: safeProviderValue(error.name) });
+    return {};
   }
 };
 
+const sendEmail = async ({ to, subject, html }) => {
+  if (process.env.NODE_ENV === 'test') return true;
+  const { from } = getEmailConfig();
+  if (!from) return false;
+  const result = await callResend('email.provider_rejected', resend => resend.emails.send(
+    { from, to, subject, html }, { signal: globalThis.AbortSignal.timeout(8000) }
+  ));
+  return Boolean(result.data?.id);
+};
+
 const sendPasswordResetEmail = async (email, token) => {
-  const origin = process.env.PASSWORD_RESET_FRONTEND_URL || process.env.FRONTEND_URL;
-  if (!origin && process.env.NODE_ENV === 'production') return false;
-  const url = new URL(`/reset-password/${encodeURIComponent(token)}`, origin || 'http://localhost:3000');
-  if (process.env.NODE_ENV === 'production' && url.protocol !== 'https:') return false;
+  const origin = getResetOrigin();
+  if (!origin) return false;
+  const url = new URL(`/reset-password/${encodeURIComponent(token)}`, origin);
   return sendEmail({ to: email, subject: 'Reset your Harglim Publishers password',
     html: `<p><a href="${url.href}">Reset your password</a>. This link expires in 10 minutes.</p><p>You can ignore this message if you did not request a password reset.</p>` });
 };
@@ -77,18 +82,24 @@ const sendPublishRequestUpdate = async (user, request, status) => {
   return sendEmail({ to: user.email, subject, html });
 };
 
-const sendAuthorInviteEmail = async (user, token) => {
-  const frontendUrl = String(process.env.FRONTEND_URL || '').replace(/\/$/, '');
-  const inviteUrl = `${frontendUrl || 'https://harglimpublishers.com'}/reset-password/${encodeURIComponent(token)}`;
+const sendAuthorInviteEmail = async ({ id, recipient, from, origin }, token) => {
+  if (!from || !origin) return { configured: false };
+  const inviteUrl = new URL(`/reset-password/${encodeURIComponent(token)}`, origin).href;
   const subject = 'Set up your Harglim author account';
   const html = `
-    <h1>Welcome, ${user.name}!</h1>
+    <h1>Welcome to Harglim Publishers</h1>
     <p>An administrator created an author account for you at Harglim Publishers.</p>
     <p><a href="${inviteUrl}">Set your password</a> to activate your login. This link expires in 7 days.</p>
     <p>If you did not expect this invitation, you can ignore this email.</p>
   `;
-  return sendEmail({ to: user.email, subject, html });
+  return callResend('email.invite_send_failed', resend => resend.emails.send(
+    { from, to: recipient, subject, html }, { idempotencyKey: `author-invite/${id}`, signal: globalThis.AbortSignal.timeout(8000) }
+  ));
 };
+
+const getInviteDelivery = (id) => callResend('email.invite_delivery_lookup_failed', resend => resend.get(
+  `/emails/${encodeURIComponent(id)}`, { signal: globalThis.AbortSignal.timeout(8000) }
+));
 
 module.exports = {
   sendEmail,
@@ -96,5 +107,6 @@ module.exports = {
   sendOrderConfirmation,
   sendPublishRequestUpdate,
   sendPasswordResetEmail,
-  sendAuthorInviteEmail
+  sendAuthorInviteEmail,
+  getInviteDelivery
 };

@@ -185,7 +185,7 @@ const getUser = async (req, res) => {
 const createUser = async (req, res) => {
   try {
     const user = await adminCoreService.createUser(req.body, req.user);
-    res.status(201).json({ success: true, data: user });
+    res.status(user.reused ? 200 : 201).json({ success: true, data: user });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }

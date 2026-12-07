@@ -4,7 +4,7 @@ const { normalizeBookLanguage, MAX_BOOK_LANGUAGE_LENGTH } = require('../utils/bo
 
 const exposeLanguage = (book) => {
   if (book?.catalogLanguage !== undefined) {
-    book.language = book.catalogLanguage;
+    book.language ??= book.catalogLanguage;
     delete book.catalogLanguage;
   }
   return book;
@@ -104,18 +104,12 @@ const bookSchema = new mongoose.Schema(
     pages: {
       type: Number,
     },
-    // MongoDB's existing text index reserves the language field as its search-language override.
-    catalogLanguage: { type: String, alias: 'language', set: normalizeBookLanguage, maxlength: MAX_BOOK_LANGUAGE_LENGTH },
     format: {
       type: String,
       enum: ['hardcover', 'paperback', 'ebook', 'audiobook'],
       default: 'paperback',
     },
-    language: {
-      type: String,
-      trim: true,
-      maxlength: 80,
-    },
+    language: { type: String, set: normalizeBookLanguage, maxlength: MAX_BOOK_LANGUAGE_LENGTH },
   },
   {
     timestamps: true,

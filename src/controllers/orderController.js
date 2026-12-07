@@ -1,6 +1,7 @@
 const logger = require('../utils/logger');
 const orderPaymentBridgeService = require('../services/orderPaymentBridgeService');
 const orderService = require('../services/orderService');
+const { serializeOrderForActor } = require('../utils/customerOrder');
 
 // @desc    Create new order and return UPI QR code (Uses MongoDB Transactions)
 // @route   POST /api/orders
@@ -26,7 +27,7 @@ const createOrder = async (req, res) => {
     res.status(201).json({
       success: true,
       data: {
-        order: createdOrder,
+        order: serializeOrderForActor(createdOrder, req.user),
         payment
       }
     });
@@ -43,7 +44,7 @@ const createOrder = async (req, res) => {
 const getOrder = async (req, res) => {
   try {
     const order = await orderService.loadAuthorizedOrder(req.params.id, req.user);
-    res.json({ success: true, data: order });
+    res.json({ success: true, data: serializeOrderForActor(order, req.user) });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.statusCode ? error.message : 'Could not load order' });
   }
@@ -54,7 +55,7 @@ const getOrder = async (req, res) => {
 const trackOrder = async (req, res) => {
   try {
     const data = await orderService.trackOrder(req.params.orderNumber, req.user);
-    res.json({ success: true, data });
+    res.json({ success: true, data: serializeOrderForActor(data, req.user) });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.statusCode ? error.message : 'Could not load tracking' });
   }
@@ -75,7 +76,7 @@ const verifyPayment = async (req, res) => {
 
     res.json({
       success: true,
-      data: order
+      data: serializeOrderForActor(order, req.user)
     });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });
@@ -88,7 +89,7 @@ const verifyPayment = async (req, res) => {
 const cancelOrder = async (req, res) => {
   try {
     const order = await orderService.cancelOrder(req.params.id, req.user);
-    res.json({ success: true, data: order });
+    res.json({ success: true, data: serializeOrderForActor(order, req.user) });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }

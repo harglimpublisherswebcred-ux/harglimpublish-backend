@@ -58,16 +58,17 @@ class AdminCoreRepository {
     return User.countDocuments(query);
   }
 
-  findUserById(id) {
-    return User.findById(id).select('-password');
+  findUserById(id, { includeInvitation = false } = {}) {
+    const query = User.findById(id);
+    return includeInvitation ? query.select('+authorInvitation') : query;
   }
 
-  findUserByIdWithPassword(id) {
-    return User.findById(id).select('+password +passwordResetToken +passwordResetExpires');
+  findUserForInvitation(id) {
+    return User.findById(id).select('+password +authorInvitation');
   }
 
   findUserByEmail(email) {
-    return User.findOne({ email }).select('-password');
+    return User.findExactEmail(email, '+authorInvitation');
   }
 
   createUser(data) {
@@ -81,10 +82,6 @@ class AdminCoreRepository {
 
   updateUser(id, data) {
     return User.findByIdAndUpdate(id, data, { returnDocument: 'after', runValidators: true }).select('-password');
-  }
-
-  saveUser(user) {
-    return user.save();
   }
 
   createBook(data) {
