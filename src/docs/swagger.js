@@ -1,11 +1,7 @@
-const swaggerJsdoc = require('swagger-jsdoc');
 const swaggerUi = require('swagger-ui-express');
 const { buildOpenApiSpec } = require('./openapiSpec');
 
-const swaggerSpec = swaggerJsdoc({
-  definition: buildOpenApiSpec(),
-  apis: ['./src/routes/*.js', './src/controllers/*.js']
-});
+const swaggerSpec = buildOpenApiSpec();
 
 function getRequestOrigin(req) {
   const forwardedProto = req.get('x-forwarded-proto');

@@ -158,6 +158,7 @@ class ShipmentService {
   }
 
   async assignCourier(shipmentId, courierData = {}, options = {}) {
+    if (!options.session) return this.withShipmentTransaction(session => this.assignCourier(shipmentId, courierData, { ...options, session }));
     return this.execute('assignCourier', async () => {
       const shipment = await this.repository.getById(shipmentId, { session: options.session, lean: true });
       const correctionStatuses = ['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'];
@@ -168,6 +169,9 @@ class ShipmentService {
       if (!adapter) throw new ShipmentCreationNotAllowedError(`Courier provider ${provider} is not supported`);
 
       const assignment = await adapter.assign(shipment, courierData);
+      if (isTrackingCorrection && shipment.courier?.provider === provider && shipment.courier?.serviceName === assignment.serviceName
+        && shipment.trackingNumber === assignment.trackingNumber && shipment.trackingUrl === assignment.trackingUrl
+        && String(shipment.estimatedDelivery || '') === String(assignment.estimatedDelivery ? new Date(assignment.estimatedDelivery) : '')) return shipment;
       const assignmentData = {
         ...assignment,
         provider,
@@ -192,7 +196,7 @@ class ShipmentService {
         actorType: options.actorType || 'ADMIN',
         reason: isTrackingCorrection ? 'Courier tracking details corrected' : 'Courier assigned',
         metadata: { provider, trackingNumber: updated.trackingNumber },
-        eventKeySuffix: isTrackingCorrection ? updated.trackingNumber : undefined,
+        eventKeySuffix: isTrackingCorrection ? `${updated.trackingNumber}:${updated.trackingHistory.length}` : undefined,
         session: options.session
       });
       if (!isTrackingCorrection) {
@@ -206,6 +210,7 @@ class ShipmentService {
   }
 
   async updateStatus(shipmentId, statusData = {}, options = {}) {
+    if (!options.session) return this.withShipmentTransaction(session => this.updateStatus(shipmentId, statusData, { ...options, session }));
     return this.execute('updateStatus', async () => {
       const requestedStatus = String(statusData.status || '').trim().toUpperCase();
       const nextStatus = SHIPMENT_STATUS_ALIASES[requestedStatus] || requestedStatus;
@@ -235,6 +240,7 @@ class ShipmentService {
   }
 
   async cancelShipment(shipmentId, actor = {}, options = {}) {
+    if (!options.session) return this.withShipmentTransaction(session => this.cancelShipment(shipmentId, actor, { ...options, session }));
     return this.execute('cancelShipment', async () => {
       const shipment = await this.repository.getById(shipmentId, { session: options.session, lean: true });
       if (['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED'].includes(shipment.status)) {
@@ -309,9 +315,28 @@ class ShipmentService {
     if (!allowed.includes(toStatus)) throw new ShipmentTransitionError(fromStatus, toStatus);
   }
 
+  async withShipmentTransaction(work) {
+    let committedSession;
+    const result = await mongoose.connection.transaction(async (session) => {
+      committedSession = session;
+      try {
+        return await work(session);
+      } catch (error) {
+        eventBus.discardSession(session);
+        throw error;
+      }
+    }).catch(error => {
+      if (committedSession) eventBus.discardSession(committedSession);
+      throw error;
+    });
+    await eventBus.flushSession(committedSession);
+    return result;
+  }
+
   async syncOrderForShipment(shipment, options = {}) {
     const order = await this.Order.findById(shipment.order).session(options.session || null);
     if (!order) return null;
+    if (order.status === 'CANCELLED' || !order.isPaid) throw Object.assign(new Error('Shipment requires a paid active order'), { statusCode: 409 });
     if (['PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(shipment.status)) order.status = 'SHIPPED';
     if (['DELIVERED', 'COMPLETED'].includes(shipment.status)) order.status = 'DELIVERED';
     order.trackingUpdates.push({

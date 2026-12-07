@@ -15,12 +15,13 @@ const orderSchema = new mongoose.Schema(
     customerEmail: {
       type: String,
       trim: true,
-      lowercase: true,
     },
     customerPhone: {
       type: String,
       trim: true,
     },
+    checkoutKey: { type: String, select: false },
+    checkoutHash: { type: String, select: false },
     items: [
       {
         book: {
@@ -30,6 +31,7 @@ const orderSchema = new mongoose.Schema(
         },
         quantity: { type: Number, required: true },
         price: { type: Number, required: true },
+        format: { type: String, enum: ['paperback', 'hardcover', 'ebook', 'audiobook'] },
         author: {
           type: mongoose.Schema.Types.ObjectId,
           ref: 'User'
@@ -50,12 +52,13 @@ const orderSchema = new mongoose.Schema(
       addressLine1: { type: String, required: true },
       addressLine2: { type: String },
       city: { type: String, required: true },
+      state: { type: String },
       postalCode: { type: String, required: true },
       country: { type: String, required: true },
       phone: { type: String, trim: true },
       mobile: { type: String, trim: true },
       mobileNumber: { type: String, trim: true },
-      email: { type: String, trim: true, lowercase: true },
+      email: { type: String, trim: true },
     },
     subtotal: {
       type: Number,
@@ -110,12 +113,18 @@ const orderSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+    toJSON: { transform: (_document, order) => {
+      delete order.checkoutKey;
+      delete order.checkoutHash;
+      return order;
+    } },
   }
 );
 
 orderSchema.index({ 'items.author': 1, isPaid: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ user: 1, createdAt: -1 });
+orderSchema.index({ user: 1, checkoutKey: 1 }, { unique: true, partialFilterExpression: { checkoutKey: { $type: 'string' } } });
 orderSchema.index({ isPaid: 1, createdAt: -1 });
 orderSchema.index({ createdAt: -1 });
 

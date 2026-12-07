@@ -1,7 +1,8 @@
 const cloudinary = require('cloudinary').v2;
-const { CloudinaryStorage } = require('multer-storage-cloudinary');
 const multer = require('multer');
 const path = require('path');
+const { randomUUID } = require('crypto');
+const { pipeline } = require('stream');
 const logger = require('../utils/logger');
 
 const REQUIRED_CLOUDINARY_ENV = [
@@ -63,6 +64,37 @@ const isAllowedUpload = (file) => {
   return rules.mimeTypes.has(file.mimetype) && rules.extensions.has(extension);
 };
 
+const imageSignatures = {
+  'image/jpeg': (header) => header.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
+  'image/png': (header) => header.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  'image/gif': (header) => ['GIF87a', 'GIF89a'].includes(header.toString('ascii', 0, 6)),
+  'image/webp': (header) => header.toString('ascii', 0, 4) === 'RIFF' && header.toString('ascii', 8, 12) === 'WEBP',
+};
+
+const validateImageStorage = (storage) => ({
+  _handleFile(req, file, callback) {
+    if (file.fieldname !== 'image') return storage._handleFile(req, file, callback);
+    const { stream } = file;
+    const reject = () => callback(new Error('Image contents do not match the declared file type'));
+    const onEnd = () => {
+      stream.removeListener('readable', inspect);
+      reject();
+    };
+    const inspect = () => {
+      const header = stream.read(12);
+      if (!header) return;
+      stream.removeListener('readable', inspect);
+      stream.removeListener('end', onEnd);
+      if (header.length < 12 || !imageSignatures[file.mimetype]?.(header)) return reject();
+      stream.unshift(header);
+      return storage._handleFile(req, file, callback);
+    };
+    stream.on('readable', inspect);
+    stream.once('end', onEnd);
+  },
+  _removeFile: storage._removeFile.bind(storage),
+});
+
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
@@ -70,32 +102,55 @@ cloudinary.config({
   timeout: cloudinaryTimeoutMs
 });
 
-const storage = new CloudinaryStorage({
-  cloudinary: cloudinary,
-  params: async (req, file) => {
-    // Determine folder and resource_type based on the upload type
-    let folderName = 'harglim/images';
-    let resourceType = 'image';
-
-    // Check if it is a document/manuscript
-    if (file.originalname.match(/\.(pdf|doc|docx)$/i)) {
-      folderName = 'harglim/manuscripts';
-      resourceType = 'raw';
-    } else if (file.mimetype.startsWith('image/')) {
-      folderName = 'harglim/images';
-    }
-
-    return {
-      folder: folderName,
-      resource_type: resourceType,
-      ...(resourceType === 'image' && { allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }),
-      public_id: `${Date.now()}-${file.originalname.replace(/[^a-zA-Z0-9_.-]/g, '')}`,
+const cloudinaryStorage = (optionsFor) => ({
+  _handleFile(req, file, callback) {
+    const options = optionsFor(file);
+    let settled = false;
+    let destination;
+    const cancelOversizedUpload = () => destination?.destroy(new multer.MulterError('LIMIT_FILE_SIZE', file.fieldname));
+    const done = (error, result) => {
+      if (settled) return;
+      settled = true;
+      file.stream.removeListener('limit', cancelOversizedUpload);
+      if (error instanceof multer.MulterError) return callback(error);
+      if (error || !result?.secure_url || !result?.public_id) {
+        return callback(Object.assign(new Error('Upload provider failed', { cause: error }), { code: 'UPLOAD_PROVIDER_FAILED' }));
+      }
+      return callback(null, {
+        path: result.secure_url,
+        filename: result.public_id,
+        size: result.bytes,
+        resourceType: options.resource_type,
+      });
     };
-  }
+    try {
+      destination = cloudinary.uploader.upload_stream(options, done);
+      if (!settled) file.stream.once('limit', cancelOversizedUpload);
+      pipeline(file.stream, destination, (error) => {
+        if (error) done(error);
+      });
+    } catch (error) {
+      done(error);
+    }
+  },
+  _removeFile(req, file, callback) {
+    cloudinary.uploader.destroy(file.filename, { resource_type: file.resourceType })
+      .then(() => callback(null), callback);
+  },
+});
+
+const storage = cloudinaryStorage((file) => {
+    const isDocument = file.fieldname === 'document';
+    return {
+      folder: isDocument ? 'harglim/manuscripts' : 'harglim/images',
+      resource_type: isDocument ? 'raw' : 'image',
+      ...(!isDocument && { allowed_formats: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }),
+      public_id: randomUUID() + (isDocument ? path.extname(file.originalname).toLowerCase() : ''),
+    };
 });
 
 const upload = multer({
-  storage: storage,
+  storage: validateImageStorage(storage),
   limits: {
     fileSize: maxUploadBytes,
     files: 1
@@ -108,19 +163,16 @@ const upload = multer({
   }
 });
 
-const spotlightStorage = new CloudinaryStorage({
-  cloudinary,
-  params: async (req, file) => ({
-    folder: 'harglim/spotlights',
-    resource_type: 'image',
-    allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
-    public_id: `${Date.now()}-${file.originalname.replace(/[^a-zA-Z0-9_.-]/g, '')}`,
-    transformation: [{ width: 1600, height: 1600, crop: 'limit', quality: 'auto' }],
-  }),
-});
+const spotlightStorage = cloudinaryStorage(() => ({
+  folder: 'harglim/spotlights',
+  resource_type: 'image',
+  allowed_formats: ['jpg', 'jpeg', 'png', 'webp'],
+  public_id: randomUUID(),
+  transformation: [{ width: 1600, height: 1600, crop: 'limit', quality: 'auto' }],
+}));
 
 const spotlightUpload = multer({
-  storage: spotlightStorage,
+  storage: validateImageStorage(spotlightStorage),
   limits: { fileSize: 10 * 1024 * 1024, files: 1 },
   fileFilter: (req, file, callback) => {
     const extension = path.extname(file.originalname || '').toLowerCase();
@@ -137,7 +189,7 @@ const logUploadStart = (req, res, next) => {
   req.uploadStartedAt = Date.now();
   logger.info('upload.started', {
     requestId: req.id,
-    path: req.originalUrl,
+    path: req.path,
     userId: req.user && req.user._id ? String(req.user._id) : undefined,
     contentLength: req.headers['content-length'],
     timeoutMs: cloudinaryTimeoutMs
@@ -151,7 +203,7 @@ const requireCloudinaryConfig = (req, res, next) => {
   if (missingConfig.length > 0) {
     logger.warn('upload.cloudinary_not_configured', {
       requestId: req.id,
-      path: req.originalUrl,
+      path: req.path,
       missing: missingConfig
     });
     return res.status(503).json({
@@ -169,15 +221,17 @@ const handleUploadError = (error, req, res, next) => {
   if (!error) return next();
 
   const errorMessage = error.message || 'Upload failed';
-  const cloudinaryConfigFailure = /cloudinary|cloud_name|api_key|api_secret|disabled/i.test(errorMessage);
+  const providerFailure = error.code === 'UPLOAD_PROVIDER_FAILED';
+  const diagnostics = providerFailure ? String(error.cause?.message || '') : errorMessage;
+  const cloudinaryConfigFailure = /cloudinary|cloud_name|api_key|api_secret|disabled/i.test(diagnostics);
   const fileTooLarge = error.code === 'LIMIT_FILE_SIZE';
   const tooManyFiles = error.code === 'LIMIT_FILE_COUNT';
-  const timedOut = /timeout|timed out|etimedout/i.test(errorMessage);
+  const timedOut = /timeout|timed out|etimedout/i.test(diagnostics);
   const durationMs = req.uploadStartedAt ? Date.now() - req.uploadStartedAt : undefined;
 
   logger.warn('upload.failed', {
     requestId: req.id,
-    path: req.originalUrl,
+    path: req.path,
     message: errorMessage,
     code: error.code,
     durationMs
@@ -197,6 +251,10 @@ const handleUploadError = (error, req, res, next) => {
       error: 'UPLOAD_TIMEOUT',
       message: 'Upload timed out. Please retry with a smaller file or try again shortly.'
     });
+  }
+
+  if (providerFailure) {
+    return res.status(502).json({ success: false, message: 'Upload provider failed. Please try again.' });
   }
 
   return res.status(fileTooLarge ? 413 : 400).json({

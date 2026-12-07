@@ -155,7 +155,8 @@ describe('Frontend alignment contracts', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ name: 'Invited Author', email: 'invited-author@example.com', role: 'author' })
       .expect(201);
-    expect(response.body.data).toMatchObject({ role: 'author', invited: true });
+    expect(response.body.data).toMatchObject({ role: 'author', invited: true, emailSent: false, emailDeliveryStatus: 'queued' });
+    expect(response.body.data.authorInvitation).toBeUndefined();
 
     const invited = await User.findOne({ email: 'invited-author@example.com' }).select('+password +passwordResetToken');
     expect(invited.password).toBeUndefined();
@@ -168,6 +169,75 @@ describe('Frontend alignment contracts', () => {
     await invited.save();
     await request(app).post(`/api/admin/users/${invited._id}/resend-invite`)
       .set('Authorization', `Bearer ${adminToken}`).expect(409);
+  });
+
+  test('durable invitations retry with the same token and a resend invalidates it', async () => {
+    const { processInvitations } = require('../src/services/authorInvitationService');
+    const email = 'durable-invite@example.com';
+    const authorization = { Authorization: `Bearer ${adminToken}` };
+    const create = (value) => request(app).post('/api/admin/users').set(authorization)
+      .send({ name: 'Durable Invite', email: value, role: 'author' });
+    const [first, second] = await Promise.all([create(email), create(` ${email.toUpperCase()} `)]);
+    expect([first.status, second.status].sort()).toEqual([200, 201]);
+    expect(first.body.data._id).toEqual(second.body.data._id);
+    const id = first.body.data._id;
+    const send = jest.fn().mockResolvedValueOnce({ statusCode: 503 }).mockResolvedValue({ data: { id: 'provider-id' } });
+    const getDelivery = jest.fn().mockResolvedValue({ data: { last_event: 'delivered' } });
+    const processAt = (now) => processInvitations({ now, send, getDelivery,
+      config: { key: 're_fixture', from: 'sender@example.com' }, origin: 'https://example.com' });
+    const now = Date.now();
+    await Promise.all([processAt(new Date(now)), processAt(new Date(now))]);
+    expect(send).toHaveBeenCalledTimes(1);
+    await processAt(new Date(now + 3 * 60000));
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]).toEqual(send.mock.calls[0]);
+    await processAt(new Date(now + 9 * 60000));
+    const status = await request(app).get(`/api/admin/users/${id}`).set(authorization).expect(200);
+    expect(status.body.data).toMatchObject({ emailSent: true, emailDeliveryStatus: 'delivered' });
+    const previous = await User.findById(id).select('+passwordResetToken');
+    await User.updateOne({ _id: id }, { 'authorInvitation.requestedAt': new Date(now - 120000) });
+    await request(app).post(`/api/admin/users/${id}/resend-invite`).set(authorization).expect(200);
+    expect((await User.findById(id).select('+passwordResetToken')).passwordResetToken).not.toEqual(previous.passwordResetToken);
+    await request(app).post(`/api/auth/reset-password/${send.mock.calls[0][1]}`).send({ password: 'unused-password' }).expect(400);
+    await processAt(new Date());
+    await request(app).post(`/api/auth/reset-password/${send.mock.calls[2][1]}`).send({ password: 'usable-password' }).expect(200);
+    await request(app).post(`/api/admin/users/${id}/resend-invite`).set(authorization).expect(409);
+  });
+
+  test('public book surfaces exclude unknown legacy and commercial fields, and category reads never write', async () => {
+    const book = await Book.create({
+      title: 'Catalogue Privacy', slug: 'catalogue-privacy', description: 'Fixture',
+      author: author._id, category: category._id, status: 'published', mrp: 199, stock: 8,
+      reservedStock: 2, royaltyPercentage: 23, printingCost: 60, platformCharges: 10, deliveryCharges: 20
+    });
+    await Book.collection.updateOne({ _id: book._id }, { $set: { legacyFinancialValue: 120, catalogLanguage: 'Tamil' } });
+    await Book.create({
+      title: 'Related Fixture', slug: 'related-fixture', description: 'Related',
+      author: author._id, category: category._id, status: 'published', mrp: 199
+    });
+    const initial = await Category.collection.findOne({ _id: category._id });
+    const routes = [
+      '/api/books', '/api/books/catalogue-privacy', '/api/books/related-fixture/related',
+      '/api/search?q=Catalogue', `/api/categories/${category.slug}/books`, `/api/authors/${author._id}/books`
+    ];
+    for (const route of routes) {
+      const response = await request(app).get(route).expect(200);
+      const items = Array.isArray(response.body.data) ? response.body.data : [response.body.data];
+      const item = items.find(entry => entry.slug === book.slug);
+      expect(item).toMatchObject({ language: 'Tamil', mrp: 199, price: 199, stock: 8 });
+      for (const field of ['printingCost', 'deliveryCharges', 'platformCharges', 'reservedStock', 'royaltyPercentage', 'legacyFinancialValue']) {
+        expect(item).not.toHaveProperty(field);
+      }
+      expect(item.author).not.toHaveProperty('email');
+    }
+    const categoryPath = `/api/categories/${category.slug}`;
+    expect((await request(app).get(categoryPath).expect(200)).body.data.bookCount).toBe(2);
+    await Book.updateOne({ _id: book._id }, { status: 'archived' });
+    const categories = await request(app).get('/api/categories?sort=-bookCount').expect(200);
+    expect(categories.body.data[0]).toMatchObject({ slug: category.slug, bookCount: 1 });
+    await Book.deleteOne({ slug: 'related-fixture' });
+    expect((await request(app).get(categoryPath).expect(200)).body.data.bookCount).toBe(0);
+    expect(await Category.collection.findOne({ _id: category._id })).toEqual(initial);
   });
 
   test('admin book assignment grants paid dashboard entitlement to an existing author', async () => {
@@ -208,7 +278,7 @@ describe('Frontend alignment contracts', () => {
     expect(hidden.body.data).toHaveLength(0);
   });
 
-  test('CMS preserves flat page sections and nested site content', async () => {
+  test('CMS exposes published page sections and keeps private metadata in admin', async () => {
     await request(app).put('/api/admin/content')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
@@ -219,6 +289,10 @@ describe('Frontend alignment contracts', () => {
     const content = await request(app).get('/api/content').expect(200);
     expect(content.body.data.announcementText).toBe('Frontend alignment announcement');
     expect(content.body.data.homeWhyChooseJson).toBe('[{"title":"Editorial support"}]');
-    expect(content.body.data.siteSettings.siteContent.customKey).toBe('kept');
+    expect(content.body.data.siteSettings.siteContent.homeWhyChooseJson).toBe('[{"title":"Editorial support"}]');
+    expect(content.body.data.siteSettings.siteContent.customKey).toBeUndefined();
+    expect(content.body.data.updatedBy).toBeUndefined();
+    const stored = await request(app).get('/api/admin/content').set('Authorization', `Bearer ${adminToken}`).expect(200);
+    expect(stored.body.data.siteSettings.siteContent.customKey).toBe('kept');
   });
 });

@@ -20,6 +20,7 @@ const adminRoutes = require('../src/routes/adminRoutes');
 const eventBus = require('../src/events/eventBus');
 const jobQueue = require('../src/jobs/jobQueue');
 const eventWorker = require('../src/workers/eventWorker');
+const maintenanceWorker = require('../src/workers/maintenanceWorker');
 const { DOMAIN_EVENTS } = require('../src/events/eventCatalog');
 const { registerNotificationSubscriber, resetNotificationSubscriberRegistration } = require('../src/events/notificationSubscriber');
 const { sendEmail } = require('../src/utils/emailService');
@@ -134,13 +135,15 @@ describe('Notification integration', () => {
     idempotencyKey: `test:${payment._id}`
   });
 
-  it('queues notification work and creates notifications asynchronously', async () => {
+  it('creates notifications asynchronously through the maintenance worker', async () => {
     await publishPaymentVerified();
 
     expect(await Notification.countDocuments()).toBe(0);
     expect(jobQueue.size()).toBe(1);
 
-    await eventWorker.process({ now: new Date(Date.now() + 1000) });
+    const maintenance = await maintenanceWorker.runOnce(new Date(Date.now() + 1000));
+    expect(maintenance.eventJobsProcessed).toBe(1);
+    expect(jobQueue.size()).toBe(0);
     const notification = await Notification.findOne().lean();
 
     expect(notification.status).toBe('SENT');

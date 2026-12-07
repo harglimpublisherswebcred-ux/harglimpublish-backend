@@ -1,6 +1,8 @@
 const logger = require('../utils/logger');
 const { getMissingCloudinaryConfig } = require('./cloudinary');
 const { URL } = require('url');
+const { getEmailConfig, getResetOrigin } = require('./email');
+const { configuredOrigins } = require('./http');
 
 const PLACEHOLDER_VALUES = new Set([
   'change_me',
@@ -92,10 +94,42 @@ const validateEnvironment = ({ strict = isProduction() } = {}) => {
   validateNumber('UPLOAD_RATE_LIMIT_MAX', errors, { min: 1 });
   validateNumber('SENSITIVE_RATE_LIMIT_WINDOW_MS', errors, { min: 1000 });
   validateNumber('SENSITIVE_RATE_LIMIT_MAX', errors, { min: 1 });
+  validateNumber('SENSITIVE_WRITE_RATE_LIMIT_MAX', errors, { min: 1 });
+  validateNumber('SHUTDOWN_TIMEOUT_MS', errors, { min: 1000 });
+  if (process.env.TRUST_PROXY_HOPS && !/^\d+$/.test(process.env.TRUST_PROXY_HOPS)) {
+    errors.push('TRUST_PROXY_HOPS must be a non-negative integer');
+  }
   validateUrlList('CORS_ORIGINS', errors);
+  if (enabled('AUTH_COOKIE_MODE_ENABLED')) {
+    const origins = configuredOrigins();
+    if (!enabled('CORS_ALLOW_CREDENTIALS') || !origins.length
+      || (strict && origins.some(origin => !/^https:\/\//.test(origin)))) {
+      errors.push('Cookie authentication requires exact frontend origins and CORS_ALLOW_CREDENTIALS');
+    }
+    if (process.env.AUTH_COOKIE_SAME_SITE && !['lax', 'none'].includes(process.env.AUTH_COOKIE_SAME_SITE)) {
+      errors.push('AUTH_COOKIE_SAME_SITE must be lax or none');
+    }
+  }
+  if (strict && (process.env.RESEND_API_KEY || process.env.FROM_EMAIL)) {
+    const { key, from } = getEmailConfig();
+    if (!key) errors.push('RESEND_API_KEY must be a valid Resend API key');
+    if (!from) errors.push('FROM_EMAIL must be a verified sender outside resend.dev');
+    if (!getResetOrigin()) errors.push('Email links require an HTTPS PASSWORD_RESET_FRONTEND_URL or FRONTEND_URL origin');
+  }
+  const resetOrigin = process.env.PASSWORD_RESET_FRONTEND_URL;
+  if (resetOrigin) {
+    try {
+      const parsed = new URL(resetOrigin);
+      if ((strict ? parsed.protocol !== 'https:' : !['http:', 'https:'].includes(parsed.protocol))
+        || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) throw new Error('invalid origin');
+    } catch {
+      errors.push('PASSWORD_RESET_FRONTEND_URL must be a frontend origin using HTTPS in production');
+    }
+  }
 
   if (enabled('PUBLISHING_TERMS_ENFORCEMENT_ENABLED')) {
     requireValue('PUBLISHING_TERMS_VERSION', errors);
+    requireValue('PUBLISHING_TERMS_EFFECTIVE_AT', errors);
   }
   if (process.env.PUBLISHING_TERMS_EFFECTIVE_AT
     && Number.isNaN(Date.parse(process.env.PUBLISHING_TERMS_EFFECTIVE_AT))) {

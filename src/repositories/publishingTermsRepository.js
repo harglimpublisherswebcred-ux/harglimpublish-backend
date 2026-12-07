@@ -1,6 +1,22 @@
 const PublishingTermsAcceptance = require('../models/PublishingTermsAcceptance');
+const PublishingTermsVersion = require('../models/PublishingTermsVersion');
 
 class PublishingTermsRepository {
+  async findVersionHash(version) {
+    const published = await PublishingTermsVersion.findById(version).lean();
+    if (published) return published.termsHash;
+    // Preserve versions that already had acceptances before publication was recorded separately.
+    const legacy = await PublishingTermsAcceptance.findOne({ version }).sort({ acceptedAt: 1, _id: 1 }).select('termsHash').lean();
+    return legacy?.termsHash;
+  }
+
+  async pinVersion(version, termsHash) {
+    const result = await PublishingTermsVersion.findOneAndUpdate({ _id: version }, {
+      $setOnInsert: { termsHash, publishedAt: new Date() }
+    }, { upsert: true, returnDocument: 'after' }).lean();
+    return result.termsHash;
+  }
+
   create(data, options = {}) {
     return PublishingTermsAcceptance.create([data], {
       ...(options.session ? { session: options.session } : {})

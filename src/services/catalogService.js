@@ -1,4 +1,5 @@
 const catalogRepository = require('../repositories/catalogRepository');
+const { serializePublicBook } = require('../utils/publicBook');
 
 const pageMeta = (page, limit) => {
   const pageNum = Math.max(parseInt(page, 10) || 1, 1);
@@ -94,12 +95,15 @@ class CatalogService {
 
     const { pageNum, limitNum, skip } = pageMeta(page, limit);
     const sortQuery = buildSort(sort, Boolean(search));
-    const data = search
-      ? await this.repository.searchPublishedBooks(search, { filter: query, sort: sortQuery, skip, limit: limitNum })
-      : await this.repository.findPublishedBooks(query, { sort: sortQuery, skip, limit: limitNum });
-    const total = search
-      ? await this.repository.countPublishedSearch(search, query)
-      : await this.repository.countBooks(query);
+    const [books, total] = await Promise.all(search
+      ? [
+        this.repository.searchPublishedBooks(search, { filter: query, sort: sortQuery, skip, limit: limitNum }),
+        this.repository.countPublishedSearch(search, query)
+      ] : [
+        this.repository.findPublishedBooks(query, { sort: sortQuery, skip, limit: limitNum }),
+        this.repository.countBooks(query)
+      ]);
+    const data = books.map(serializePublicBook);
 
     return { data, pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) } };
   }
@@ -107,7 +111,7 @@ class CatalogService {
   async getBookBySlug(slug) {
     const book = await this.repository.findPublishedBookBySlug(slug);
     if (!book) throw notFound('Book not found');
-    return book;
+    return serializePublicBook(book);
   }
 
   async searchBooks(filters = {}) {
@@ -121,10 +125,11 @@ class CatalogService {
   }
 
   async getRelatedBooks(slug, { limit } = {}) {
-    const limitNum = parseInt(limit, 10) || 4;
+    const { limitNum } = pageMeta(1, limit || 4);
     const book = await this.repository.findBookForRelated(slug);
     if (!book) throw notFound('Book not found');
-    return this.repository.findRelatedBooks(book, limitNum);
+    const books = await this.repository.findRelatedBooks(book, limitNum);
+    return books.map(serializePublicBook);
   }
 
   async getBookReviews(slug, { page, limit } = {}) {

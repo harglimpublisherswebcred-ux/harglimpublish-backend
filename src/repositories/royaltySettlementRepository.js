@@ -1,4 +1,5 @@
 const Order = require('../models/Order');
+const mongoose = require('mongoose');
 const Book = require('../models/Book');
 const RoyaltySettlement = require('../models/RoyaltySettlement');
 const RoyaltySettlementClaim = require('../models/RoyaltySettlementClaim');
@@ -8,6 +9,9 @@ const { royaltyForOrderItem } = require('../utils/royaltyCalculation');
 const roundMoney = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
 
 class RoyaltySettlementRepository {
+  withTransaction(work) {
+    return mongoose.connection.transaction(work);
+  }
   async getExistingClaimedSourceKeys(authorId) {
     const claims = await RoyaltySettlementClaim.find({ author: authorId }).select('royaltySourceKey').lean();
     return new Set(claims.map((c) => c.royaltySourceKey));
@@ -28,14 +32,16 @@ class RoyaltySettlementRepository {
       if (toDate) orderQuery.createdAt.$lte = toDate;
     }
 
-    const [orders, claimedKeysSet, authorBooks] = await Promise.all([
-      Order.find(orderQuery).populate('items.book').lean(),
+    const [claimedKeysSet, authorBooks] = await Promise.all([
       this.getExistingClaimedSourceKeys(authorId),
       Book.find({ author: authorId }).select('_id title royaltyPercentage').lean()
     ]);
 
     const authorBookMap = new Map();
     authorBooks.forEach((b) => authorBookMap.set(String(b._id), b));
+    const orders = await Order.find({ ...orderQuery, $or: [
+      { 'items.author': authorId }, { 'items.book': { $in: authorBooks.map(book => book._id) } }
+    ] }).select('items orderNumber createdAt').populate('items.book', 'title author').lean();
 
     const eligibleItems = [];
     const excludedItems = {
@@ -50,7 +56,7 @@ class RoyaltySettlementRepository {
         const itemBookId = item.book ? (item.book._id || item.book).toString() : null;
         const itemAuthorId = item.author ? item.author.toString() : (item.book && item.book.author ? item.book.author.toString() : null);
 
-        const isAuthorBook = itemAuthorId === String(authorId) || (itemBookId && authorBookMap.has(itemBookId));
+        const isAuthorBook = itemAuthorId ? itemAuthorId === String(authorId) : authorBookMap.has(itemBookId);
 
         if (!isAuthorBook) {
           excludedItems.unrelatedAuthor++;
@@ -101,8 +107,8 @@ class RoyaltySettlementRepository {
     return RoyaltySettlement.create(settlementData);
   }
 
-  async findSettlementById(id) {
-    return RoyaltySettlement.findById(id).populate('author', 'name email').populate('createdBy', 'name email');
+  async findSettlementById(id, session) {
+    return RoyaltySettlement.findById(id).session(session || null).populate('author', 'name email').populate('createdBy', 'name email');
   }
 
   async findSettlements(filter = {}, { skip = 0, limit = 10, sort = '-createdAt' } = {}) {
@@ -118,7 +124,7 @@ class RoyaltySettlementRepository {
     return { data, total };
   }
 
-  async claimSourceKeys(settlementId, authorId, items) {
+  async claimSourceKeys(settlementId, authorId, items, session) {
     const claims = items.map((item) => ({
       royaltySourceKey: item.royaltySourceKey,
       settlement: settlementId,
@@ -129,7 +135,7 @@ class RoyaltySettlementRepository {
     }));
 
     try {
-      await RoyaltySettlementClaim.insertMany(claims, { ordered: true });
+      await RoyaltySettlementClaim.insertMany(claims, { ordered: true, session });
     } catch (err) {
       if (err.code === 11000 || (err.message && err.message.includes('E11000'))) {
         const error = new Error('SETTLEMENT_CONFLICT: One or more royalty sale lines have already been claimed by another finalized settlement.');
@@ -140,16 +146,17 @@ class RoyaltySettlementRepository {
     }
   }
 
-  async removeClaimsForSettlement(settlementId) {
-    await RoyaltySettlementClaim.deleteMany({ settlement: settlementId });
+  async removeClaimsForSettlement(settlementId, session) {
+    await RoyaltySettlementClaim.deleteMany({ settlement: settlementId }, { session });
   }
 
-  async createPayout(payoutData) {
-    return RoyaltyPayout.create(payoutData);
+  async createPayout(payoutData, session) {
+    const [payout] = await RoyaltyPayout.create([payoutData], { session });
+    return payout;
   }
 
-  async findPayoutBySettlementId(settlementId) {
-    return RoyaltyPayout.findOne({ settlement: settlementId });
+  async findPayoutBySettlementId(settlementId, session) {
+    return RoyaltyPayout.findOne({ settlement: settlementId }).session(session || null);
   }
 
   async findPayoutsForAuthor(authorId, { skip = 0, limit = 10 } = {}) {

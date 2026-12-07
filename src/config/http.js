@@ -29,7 +29,7 @@ const buildCorsOptions = () => {
       callback(error);
     },
     credentials: parseBoolean(process.env.CORS_ALLOW_CREDENTIALS, false),
-    exposedHeaders: ['X-Request-Id', 'Retry-After', 'RateLimit', 'RateLimit-Policy'],
+    exposedHeaders: ['X-Request-Id', 'Retry-After', 'RateLimit', 'RateLimit-Policy', 'RateLimit-Reset', 'Content-Disposition'],
     optionsSuccessStatus: 204
   };
 };
@@ -42,7 +42,7 @@ const getRateLimitSettings = () => ({
   uploadWindowMs: parsePositiveInteger(process.env.UPLOAD_RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000),
   uploadMax: parsePositiveInteger(process.env.UPLOAD_RATE_LIMIT_MAX, 30),
   sensitiveWindowMs: parsePositiveInteger(process.env.SENSITIVE_RATE_LIMIT_WINDOW_MS, 15 * 60 * 1000),
-  sensitiveMax: parsePositiveInteger(process.env.SENSITIVE_RATE_LIMIT_MAX, 120)
+  sensitiveMax: parsePositiveInteger(process.env.SENSITIVE_RATE_LIMIT_MAX || process.env.SENSITIVE_WRITE_RATE_LIMIT_MAX, 120)
 });
 
 module.exports = {

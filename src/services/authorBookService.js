@@ -5,6 +5,7 @@ const logger = require('../utils/logger');
 const { createBaseSlug, slugCandidate, isBookSlugDuplicateError } = require('../utils/bookSlug');
 const { royaltyPerCopyFromBook } = require('../utils/royaltyCalculation');
 const { normalizeBookLanguage } = require('../utils/bookLanguage');
+const publishingTermsService = require('./publishingTermsService');
 
 class AuthorBookError extends Error {
   constructor(message, code = 'AUTHOR_BOOK_ERROR', statusCode = 400, details = {}) {
@@ -49,8 +50,8 @@ const AUTHOR_EDITABLE_FIELDS = new Set([
   'mrp',
   'price',
   'isbn',
-  'pages',
-  'language'
+  'language',
+  'pages'
 ]);
 
 const PROTECTED_ADMIN_FIELDS = new Set([
@@ -90,14 +91,7 @@ const filterAndNormalizeAuthorPayload = (payload = {}, isUpdate = false) => {
       filtered[key] = payload[key];
     }
   }
-
-  if (Object.prototype.hasOwnProperty.call(filtered, 'language')) {
-    try {
-      filtered.language = normalizeBookLanguage(filtered.language);
-    } catch (error) {
-      throw new AuthorBookValidationError(error.message, { field: 'language', code: error.code });
-    }
-  }
+  if (filtered.language !== undefined) filtered.language = normalizeBookLanguage(filtered.language);
 
   // Phase 1 MRP / Price Synchronization
   const hasMrp = hasValue(filtered.mrp);
@@ -119,9 +113,10 @@ const filterAndNormalizeAuthorPayload = (payload = {}, isUpdate = false) => {
 };
 
 class AuthorBookService {
-  constructor(repository = authorBookRepository, categoryModel = Category) {
+  constructor(repository = authorBookRepository, categoryModel = Category, termsService = publishingTermsService) {
     this.repository = repository;
     this.Category = categoryModel;
+    this.termsService = termsService;
   }
 
   async listAuthorBooks(user, query = {}) {
@@ -326,7 +321,8 @@ class AuthorBookService {
       wordCount,
       packageId,
       fileUrl,
-      status: 'PENDING'
+      status: 'PENDING',
+      ...await this.termsService.getSubmissionSnapshot(user)
     });
 
     logger.info('author_book.submitted_for_review', {

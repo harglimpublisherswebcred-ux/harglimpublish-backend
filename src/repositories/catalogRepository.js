@@ -2,7 +2,7 @@ const Book = require('../models/Book');
 const Category = require('../models/Category');
 const Review = require('../models/Review');
 
-const PUBLIC_BOOK_FIELDS = '-royaltyPercentage -reservedStock -printingCost -platformCharges -deliveryCharges';
+const { PUBLIC_BOOK_FIELDS } = require('../utils/publicBook');
 
 class CatalogRepository {
   findCategoryBySlug(slug) {
@@ -15,7 +15,7 @@ class CatalogRepository {
   findPublishedBooks(query, { sort, skip, limit }) {
     return Book.find(query)
       .select(PUBLIC_BOOK_FIELDS)
-      .populate('author', 'name')
+      .populate('author', 'name profilePicture')
       .populate('category', 'name slug')
       .sort(sort)
       .skip(skip)
@@ -34,12 +34,9 @@ class CatalogRepository {
   }
 
   searchPublishedBooks(search, { filter = {}, sort, skip, limit }) {
-    return Book.find(
-      { ...filter, $text: { $search: search }, status: 'published' },
-      { score: { $meta: 'textScore' } }
-    )
+    return Book.find({ ...filter, $text: { $search: search }, status: 'published' })
       .select(PUBLIC_BOOK_FIELDS)
-      .populate('author', 'name')
+      .populate('author', 'name profilePicture')
       .populate('category', 'name slug')
       .sort(sort || { score: { $meta: 'textScore' }, _id: 1 })
       .skip(skip)
@@ -51,7 +48,7 @@ class CatalogRepository {
   }
 
   findBookForRelated(slug) {
-    return Book.findOne({ slug, status: 'published' });
+    return Book.findOne({ slug, status: 'published' }).select('_id category');
   }
 
   findRelatedBooks(book, limit) {
@@ -61,12 +58,12 @@ class CatalogRepository {
       status: 'published'
     })
       .select(PUBLIC_BOOK_FIELDS)
-      .populate('author', 'name')
+      .populate('author', 'name profilePicture')
       .limit(limit);
   }
 
   findBookBySlug(slug) {
-    return Book.findOne({ slug });
+    return Book.findOne({ slug, status: 'published' }).select('_id');
   }
 
   findReviewsByBook(bookId, { skip, limit }) {

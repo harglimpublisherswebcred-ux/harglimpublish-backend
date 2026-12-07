@@ -1,30 +1,35 @@
 const User = require('../models/User');
 const Book = require('../models/Book');
 const Order = require('../models/Order');
+const { PUBLIC_BOOK_FIELDS } = require('../utils/publicBook');
 
 class AuthorRepository {
-  findAuthors({ skip, limit }) {
-    return User.find({ role: 'author' })
+  findAuthors(filter, { skip, limit }) {
+    return User.find(filter)
       .select('name profilePicture bio')
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit);
   }
 
-  countAuthors() {
-    return User.countDocuments({ role: 'author' });
+  countAuthors(filter) {
+    return User.countDocuments(filter);
   }
 
-  countPublishedBooks(authorId) {
-    return Book.countDocuments({ author: authorId, status: 'published' });
+  countPublishedBooksByAuthors(authorIds) {
+    return Book.aggregate([
+      { $match: { author: { $in: authorIds }, status: 'published' } },
+      { $group: { _id: '$author', total: { $sum: 1 } } }
+    ]);
   }
 
   findAuthorById(id) {
-    return User.findOne({ _id: id, role: 'author' }).select('name profilePicture bio');
+    return User.findOne({ _id: id, role: 'author', isActive: { $ne: false } }).select('name profilePicture bio');
   }
 
   findPublishedBooksByAuthor(authorId, { sort, skip, limit }) {
     return Book.find({ author: authorId, status: 'published' })
-      .select('-royaltyPercentage -reservedStock -printingCost -platformCharges -deliveryCharges')
+      .select(PUBLIC_BOOK_FIELDS)
       .populate('category', 'name slug')
       .sort(sort)
       .skip(skip)

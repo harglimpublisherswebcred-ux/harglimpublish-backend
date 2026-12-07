@@ -7,7 +7,8 @@ const mongoose = require('mongoose');
 const app = require('../server');
 const User = require('../src/models/User');
 const { generateToken } = require('../src/utils/tokenUtils');
-const { handleUploadError } = require('../src/config/cloudinary');
+const { cloudinary, handleUploadError } = require('../src/config/cloudinary');
+const { Writable } = require('stream');
 
 let originalCloudinaryEnv;
 
@@ -67,6 +68,31 @@ describe('Upload API hardening', () => {
 
     expect(res.statusCode).toBe(401);
     expect(res.body.message).toBe('Not authorized, no token');
+  });
+
+  it('streams raw documents with opaque names and masks upstream error details', async () => {
+    setCloudinaryEnv({ CLOUDINARY_CLOUD_NAME: 'valid-cloud', CLOUDINARY_API_KEY: 'valid-key', CLOUDINARY_API_SECRET: 'valid-secret' });
+    const token = authorizeNextRequest();
+    const file = Buffer.from('%PDF-1.7\nContents');
+    const url = 'https://res.cloudinary.com/valid-cloud/raw/upload/v1/harglim/manuscripts/document.pdf';
+    const provider = jest.spyOn(cloudinary.uploader, 'upload_stream')
+      .mockImplementationOnce((options, callback) => new Writable({
+        write(chunk, encoding, done) { expect(chunk).toEqual(file); done(); },
+        final(done) { callback(null, { secure_url: url, bytes: file.length, public_id: 'document.pdf' }); done(); },
+      }))
+      .mockImplementationOnce((options, callback) => new Writable({
+        write(chunk, encoding, done) { done(); },
+        final(done) { callback(new Error('Remote storage refused private-provider-details')); done(); },
+      }));
+    const submit = () => request(app).post('/api/uploads/document').set('Authorization', `Bearer ${token}`)
+      .attach('document', file, 'confidential-manuscript.pdf');
+    const uploaded = await submit().expect(200);
+    expect(uploaded.body.data.url).toBe(url);
+    expect(provider.mock.calls[0][0]).toMatchObject({
+      resource_type: 'raw', folder: 'harglim/manuscripts', public_id: expect.stringMatching(/^[\da-f-]{36}\.pdf$/)
+    });
+    const failure = await submit().expect(502);
+    expect(failure.body).toEqual({ success: false, message: 'Upload provider failed. Please try again.' });
   });
 
   it('returns a clear service unavailable response when Cloudinary configuration is missing', async () => {
@@ -180,5 +206,37 @@ describe('Upload API hardening', () => {
       error: 'UPLOAD_TOO_LARGE',
       message: 'Uploaded file is too large'
     }));
+  });
+
+  it('checks image bytes before both upload routes forward the complete file', async () => {
+    setCloudinaryEnv({ CLOUDINARY_CLOUD_NAME: 'valid-cloud', CLOUDINARY_API_KEY: 'valid-key', CLOUDINARY_API_SECRET: 'valid-secret' });
+    const userId = new mongoose.Types.ObjectId();
+    jest.spyOn(User, 'findById').mockReturnValue({
+      select: jest.fn().mockResolvedValue({ _id: userId, role: 'author' })
+    });
+    const url = 'https://res.cloudinary.com/valid-cloud/image/upload/v1/harglim/images/cover.png';
+    const header = Buffer.from('89504e470d0a1a0a', 'hex');
+    const file = Buffer.concat([header, Buffer.from('test payload')]);
+    const uploads = [];
+    const provider = jest.spyOn(cloudinary.uploader, 'upload_stream').mockImplementation((options, callback) => {
+      const chunks = [];
+      return new Writable({
+        write(chunk, encoding, done) { chunks.push(chunk); done(); },
+        final(done) {
+          uploads.push(Buffer.concat(chunks));
+          callback(undefined, { secure_url: url, bytes: file.length, public_id: 'harglim/images/cover' });
+          done();
+        }
+      });
+    });
+    for (const path of ['/api/uploads/image', '/api/authors/me/uploads/image']) {
+      await request(app).post(path).set('Authorization', `Bearer ${generateToken(userId)}`)
+        .attach('image', Buffer.from('invalid image bytes'), 'cover.png').expect(400);
+      const accepted = await request(app).post(path).set('Authorization', `Bearer ${generateToken(userId)}`)
+        .attach('image', file, 'cover.png').expect(200);
+      expect(accepted.body.data.url).toBe(url);
+    }
+    expect(provider).toHaveBeenCalledTimes(2);
+    expect(uploads).toEqual([file, file]);
   });
 });

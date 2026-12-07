@@ -11,14 +11,13 @@ class ManualRoyaltyRepository {
     return Book.findById(id).select('_id title author').lean();
   }
 
-  create(data) {
+  async create(data) {
+    if (data.idempotencyKey || data.replacementFor) await ManualRoyaltyStatement.init();
     return ManualRoyaltyStatement.create(data);
   }
 
   findByIdempotencyKey(createdBy, idempotencyKey) {
-    return ManualRoyaltyStatement.findOne({ createdBy, idempotencyKey })
-      .select('+requestHash +idempotencyKey')
-      .lean();
+    return ManualRoyaltyStatement.findOne({ createdBy, idempotencyKey }).select('+requestHash').lean();
   }
 
   findById(id) {
@@ -29,25 +28,16 @@ class ManualRoyaltyRepository {
       .lean();
   }
 
-  async list(query, { skip, limit }) {
+  async list(query, { skip, limit, forAuthor = false }) {
+    const records = ManualRoyaltyStatement.find(query);
+    if (forAuthor) {
+      records.select('author periodStart periodEnd note items totalUnits totalRoyalty currency status createdAt')
+        .populate('author', 'name');
+    } else {
+      records.populate('author', 'name email');
+    }
     const [data, total] = await Promise.all([
-      ManualRoyaltyStatement.find(query)
-        .populate('author', 'name email')
-        .sort({ createdAt: -1, _id: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      ManualRoyaltyStatement.countDocuments(query),
-    ]);
-    return { data, total };
-  }
-
-  async listForAuthor(authorId, { skip, limit }) {
-    const query = { author: authorId, status: 'RECORDED' };
-    const [data, total] = await Promise.all([
-      ManualRoyaltyStatement.find(query)
-        .select('-createdBy -voidedBy -requestHash -idempotencyKey')
-        .sort({ createdAt: -1, _id: -1 })
+      records.sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),

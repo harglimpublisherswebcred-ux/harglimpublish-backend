@@ -94,117 +94,124 @@ class RoyaltySettlementService {
   }
 
   async approveSettlement(adminUser, settlementId) {
-    const settlement = await this.repository.findSettlementById(settlementId);
-    if (!settlement) {
-      throw serviceError('Settlement not found', 404);
-    }
+    return this.repository.withTransaction(async (session) => {
+      const settlement = await this.repository.findSettlementById(settlementId, session);
+      if (!settlement) {
+        throw serviceError('Settlement not found', 404);
+      }
 
-    if (![SETTLEMENT_STATUS.DRAFT, SETTLEMENT_STATUS.READY_FOR_APPROVAL].includes(settlement.status)) {
-      throw serviceError(`Settlement cannot be approved in its current state (${settlement.status})`, 400);
-    }
+      if (![SETTLEMENT_STATUS.DRAFT, SETTLEMENT_STATUS.READY_FOR_APPROVAL].includes(settlement.status)) {
+        throw serviceError(`Settlement cannot be approved in its current state (${settlement.status})`, 400);
+      }
 
-    // Atomically claim source keys at DB level
-    await this.repository.claimSourceKeys(settlement._id, settlement.author._id || settlement.author, settlement.items);
+      // Atomically claim source keys at DB level
+      await this.repository.claimSourceKeys(settlement._id, settlement.author._id || settlement.author, settlement.items, session);
 
-    const now = new Date();
-    settlement.status = SETTLEMENT_STATUS.APPROVED;
-    settlement.approvedBy = adminUser._id || adminUser.id;
-    settlement.approvedAt = now;
-    settlement.finalizedAt = now;
-    settlement.statusHistory.push({
-      status: SETTLEMENT_STATUS.APPROVED,
-      changedBy: adminUser._id || adminUser.id,
-      reason: 'Approved and finalized settlement batch'
+      const now = new Date();
+      settlement.status = SETTLEMENT_STATUS.APPROVED;
+      settlement.approvedBy = adminUser._id || adminUser.id;
+      settlement.approvedAt = now;
+      settlement.finalizedAt = now;
+      settlement.statusHistory.push({
+        status: SETTLEMENT_STATUS.APPROVED,
+        changedBy: adminUser._id || adminUser.id,
+        reason: 'Approved and finalized settlement batch'
+      });
+
+      await settlement.save({ session });
+      return settlement;
     });
-
-    await settlement.save();
-    return settlement;
   }
 
   async markPaid(adminUser, settlementId, { paymentMethod = 'MANUAL_BANK_TRANSFER', transactionReference, notes, paidAt } = {}) {
-    if (!transactionReference || typeof transactionReference !== 'string' || !transactionReference.trim()) {
-      throw serviceError('Transaction reference is required to mark settlement as paid', 400);
-    }
+    return this.repository.withTransaction(async (session) => {
+      if (!transactionReference || typeof transactionReference !== 'string' || !transactionReference.trim()) {
+        throw serviceError('Transaction reference is required to mark settlement as paid', 400);
+      }
 
-    const settlement = await this.repository.findSettlementById(settlementId);
-    if (!settlement) {
-      throw serviceError('Settlement not found', 404);
-    }
+      const settlement = await this.repository.findSettlementById(settlementId, session);
+      if (!settlement) {
+        throw serviceError('Settlement not found', 404);
+      }
 
-    if (settlement.status === SETTLEMENT_STATUS.PAID) {
-      throw serviceError('Settlement has already been paid', 400);
-    }
+      if (settlement.status === SETTLEMENT_STATUS.PAID) {
+        throw serviceError('Settlement has already been paid', 400);
+      }
 
-    if (![SETTLEMENT_STATUS.APPROVED, SETTLEMENT_STATUS.PAYMENT_PENDING].includes(settlement.status)) {
-      throw serviceError(`Settlement must be APPROVED before marking paid (current: ${settlement.status})`, 400);
-    }
+      if (![SETTLEMENT_STATUS.APPROVED, SETTLEMENT_STATUS.PAYMENT_PENDING].includes(settlement.status)) {
+        throw serviceError(`Settlement must be APPROVED before marking paid (current: ${settlement.status})`, 400);
+      }
 
-    const existingPayout = await this.repository.findPayoutBySettlementId(settlement._id);
-    if (existingPayout && existingPayout.status === PAYOUT_STATUS.PAID) {
-      throw serviceError('Payout has already been recorded for this settlement', 400);
-    }
+      const existingPayout = await this.repository.findPayoutBySettlementId(settlement._id, session);
+      if (existingPayout && existingPayout.status === PAYOUT_STATUS.PAID) {
+        throw serviceError('Payout has already been recorded for this settlement', 400);
+      }
 
-    const now = paidAt ? new Date(paidAt) : new Date();
-    const dateTag = now.toISOString().replace(/[-:T.]/g, '').slice(0, 8);
-    const randomTag = Math.floor(1000 + Math.random() * 9000);
-    const payoutNumber = `POUT-${dateTag}-${randomTag}`;
+      const now = paidAt ? new Date(paidAt) : new Date();
+      if (!Number.isFinite(+now)) throw serviceError('paidAt must be a valid date', 400);
+      const dateTag = now.toISOString().replace(/[-:T.]/g, '').slice(0, 8);
+      const randomTag = Math.floor(1000 + Math.random() * 9000);
+      const payoutNumber = `POUT-${dateTag}-${randomTag}`;
 
-    // Server-owned totalRoyalty amount
-    const payoutData = {
-      payoutNumber,
-      settlement: settlement._id,
-      author: settlement.author._id || settlement.author,
-      amount: settlement.totalRoyalty,
-      currency: settlement.currency || 'INR',
-      status: PAYOUT_STATUS.PAID,
-      paymentMethod,
-      transactionReference: transactionReference.trim(),
-      paidAt: now,
-      recordedBy: adminUser._id || adminUser.id,
-      notes: notes ? notes.trim() : ''
-    };
+      // Server-owned totalRoyalty amount
+      const payoutData = {
+        payoutNumber,
+        settlement: settlement._id,
+        author: settlement.author._id || settlement.author,
+        amount: settlement.totalRoyalty,
+        currency: settlement.currency || 'INR',
+        status: PAYOUT_STATUS.PAID,
+        paymentMethod,
+        transactionReference: transactionReference.trim(),
+        paidAt: now,
+        recordedBy: adminUser._id || adminUser.id,
+        notes: notes ? notes.trim() : ''
+      };
 
-    const payout = await this.repository.createPayout(payoutData);
+      const payout = await this.repository.createPayout(payoutData, session);
 
-    settlement.status = SETTLEMENT_STATUS.PAID;
-    settlement.paidAt = now;
-    settlement.statusHistory.push({
-      status: SETTLEMENT_STATUS.PAID,
-      changedBy: adminUser._id || adminUser.id,
-      reason: `Recorded manual payout completion (Ref: ${transactionReference.trim()})`
+      settlement.status = SETTLEMENT_STATUS.PAID;
+      settlement.paidAt = now;
+      settlement.statusHistory.push({
+        status: SETTLEMENT_STATUS.PAID,
+        changedBy: adminUser._id || adminUser.id,
+        reason: `Recorded manual payout completion (Ref: ${transactionReference.trim()})`
+      });
+
+      await settlement.save({ session });
+
+      return { settlement, payout };
     });
-
-    await settlement.save();
-
-    return { settlement, payout };
   }
 
   async cancelSettlement(adminUser, settlementId, { reason = 'Cancelled by admin' } = {}) {
-    const settlement = await this.repository.findSettlementById(settlementId);
-    if (!settlement) {
-      throw serviceError('Settlement not found', 404);
-    }
+    return this.repository.withTransaction(async (session) => {
+      const settlement = await this.repository.findSettlementById(settlementId, session);
+      if (!settlement) {
+        throw serviceError('Settlement not found', 404);
+      }
 
-    if (settlement.status === SETTLEMENT_STATUS.PAID) {
-      throw serviceError('Financial history cannot be deleted or cancelled once paid', 400);
-    }
+      if (settlement.status === SETTLEMENT_STATUS.PAID) {
+        throw serviceError('Financial history cannot be deleted or cancelled once paid', 400);
+      }
 
-    if ([SETTLEMENT_STATUS.APPROVED, SETTLEMENT_STATUS.PAYMENT_PENDING].includes(settlement.status)) {
-      await this.repository.removeClaimsForSettlement(settlement._id);
-    }
+      if ([SETTLEMENT_STATUS.APPROVED, SETTLEMENT_STATUS.PAYMENT_PENDING].includes(settlement.status)) {
+        await this.repository.removeClaimsForSettlement(settlement._id, session);
+      }
 
-    settlement.status = SETTLEMENT_STATUS.CANCELLED;
-    settlement.cancelledBy = adminUser._id || adminUser.id;
-    settlement.cancelledAt = new Date();
-    settlement.cancellationReason = reason;
-    settlement.statusHistory.push({
-      status: SETTLEMENT_STATUS.CANCELLED,
-      changedBy: adminUser._id || adminUser.id,
-      reason
+      settlement.status = SETTLEMENT_STATUS.CANCELLED;
+      settlement.cancelledBy = adminUser._id || adminUser.id;
+      settlement.cancelledAt = new Date();
+      settlement.cancellationReason = reason;
+      settlement.statusHistory.push({
+        status: SETTLEMENT_STATUS.CANCELLED,
+        changedBy: adminUser._id || adminUser.id,
+        reason
+      });
+
+      await settlement.save({ session });
+      return settlement;
     });
-
-    await settlement.save();
-    return settlement;
   }
 
   async getSettlementDetail(settlementId, actor) {

@@ -13,6 +13,7 @@ const authSessionSchema = new mongoose.Schema(
       unique: true,
       select: false
     },
+    authVersion: { type: Number, default: 0 },
     userAgent: {
       type: String,
       trim: true,

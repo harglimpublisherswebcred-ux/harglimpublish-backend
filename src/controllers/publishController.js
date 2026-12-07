@@ -27,13 +27,10 @@ const createPublishRequest = async (req, res) => {
 // @access  Public
 const getPublishPackages = async (req, res) => {
   try {
-    const packages = await publishingService.listActivePackages();
-    res.json({
-      success: true,
-      data: packages
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    const result = await publishingService.listActivePackages(req.query);
+    res.json({ success: true, ...result });
+  } catch {
+    res.status(500).json({ success: false, message: 'Could not load publishing packages' });
   }
 };
 

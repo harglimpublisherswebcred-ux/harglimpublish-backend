@@ -151,6 +151,20 @@ describe('Shipment integration', () => {
     expect(assigned.body.data.trackingNumber).toBe('MAN-INT');
     expect(transit.body.data.status).toBe('IN_TRANSIT');
     expect(tracking.body.data.trackingHistory.length).toBeGreaterThanOrEqual(3);
+
+    const corrected = await request(app).post(`/api/admin/shipments/${shipment._id}/assign-courier`)
+      .set('Authorization', `Bearer ${adminToken}`).send({ provider: 'manual', trackingNumber: 'MAN-FIXED' }).expect(200);
+    expect(corrected.body.data).toMatchObject({ status: 'IN_TRANSIT', trackingNumber: 'MAN-FIXED' });
+    await request(app).post(`/api/admin/shipments/${shipment._id}/assign-courier`)
+      .set('Authorization', `Bearer ${adminToken}`).send({ provider: 'manual', trackingNumber: 'MAN-FIXED' }).expect(200);
+    await request(app).post(`/api/admin/shipments/${shipment._id}/assign-courier`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ provider: 'manual', trackingNumber: 'MAN-UNSAFE', trackingUrl: 'http://example.com/track' }).expect(400);
+    const readerTracking = await request(app).get(`/api/orders/${order._id}/tracking`)
+      .set('Authorization', `Bearer ${readerToken}`).expect(200);
+    expect(readerTracking.body.data.shipment).toMatchObject({ status: 'IN_TRANSIT', trackingNumber: 'MAN-FIXED' });
+    expect(readerTracking.body.data.trackingHistory.filter(item => item.status === 'TRACKING_UPDATED')).toHaveLength(1);
+    expect(readerTracking.body.data.ledger.filter(item => item.eventType === 'TRACKING_UPDATED')).toHaveLength(1);
   });
 
   it('serves customer shipment and tracking APIs with ownership checks', async () => {

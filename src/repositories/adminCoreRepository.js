@@ -47,7 +47,7 @@ class AdminCoreRepository {
   }
 
   listUsers(query = {}, { skip = 0, limit = 20 } = {}) {
-    return User.find(query).select('-password').sort('-createdAt').skip(skip).limit(limit);
+    return User.find(query).select('-password').sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit);
   }
 
   findUsersForAdminSearch(regex, { limit = 50 } = {}) {
@@ -58,16 +58,17 @@ class AdminCoreRepository {
     return User.countDocuments(query);
   }
 
-  findUserById(id) {
-    return User.findById(id).select('-password');
+  findUserById(id, { includeInvitation = false } = {}) {
+    const query = User.findById(id);
+    return includeInvitation ? query.select('+authorInvitation') : query;
   }
 
-  findUserByIdWithPassword(id) {
-    return User.findById(id).select('+password +passwordResetToken +passwordResetExpires');
+  findUserForInvitation(id) {
+    return User.findById(id).select('+password +authorInvitation');
   }
 
   findUserByEmail(email) {
-    return User.findOne({ email }).select('-password');
+    return User.findExactEmail(email, '+authorInvitation');
   }
 
   createUser(data) {
@@ -81,10 +82,6 @@ class AdminCoreRepository {
 
   updateUser(id, data) {
     return User.findByIdAndUpdate(id, data, { returnDocument: 'after', runValidators: true }).select('-password');
-  }
-
-  saveUser(user) {
-    return user.save();
   }
 
   createBook(data) {
@@ -103,8 +100,8 @@ class AdminCoreRepository {
       .lean();
   }
 
-  updateBook(id, data) {
-    return Book.findByIdAndUpdate(id, data, { returnDocument: 'after', runValidators: true });
+  updateBook(id, data, session) {
+    return Book.findByIdAndUpdate(id, data, { returnDocument: 'after', runValidators: true, session });
   }
 
   deleteBook(id) {
@@ -136,8 +133,10 @@ class AdminCoreRepository {
     return Order.findById(id);
   }
 
-  saveOrder(order) {
-    return order.save();
+  transitionPaidOrder(id, previousStatus, status) {
+    return Order.findOneAndUpdate({ _id: id, status: previousStatus, isPaid: true }, {
+      $set: { status }, $push: { trackingUpdates: { status, description: `Order status updated to ${status}` } }
+    }, { returnDocument: 'after', runValidators: true });
   }
 
   listPublishRequests(query = {}, { skip = 0, limit = 20, sort = { createdAt: -1 } } = {}) {
@@ -155,8 +154,9 @@ class AdminCoreRepository {
     return PublishRequest.countDocuments(query);
   }
 
-  findPublishRequestById(id) {
+  findPublishRequestById(id, session) {
     return PublishRequest.findById(id)
+      .session(session || null)
       .populate('user', 'name email')
       .populate('book')
       .populate('packageId', 'name');
@@ -166,8 +166,8 @@ class AdminCoreRepository {
     return PublishRequest.findByIdAndUpdate(id, { status }, { returnDocument: 'after' }).populate('user');
   }
 
-  updatePublishRequestDetails(id, data) {
-    return PublishRequest.findByIdAndUpdate(id, { $set: data }, { returnDocument: 'after' })
+  updatePublishRequestDetails(id, data, session) {
+    return PublishRequest.findByIdAndUpdate(id, { $set: data }, { returnDocument: 'after', session })
       .populate('user', 'name email')
       .populate('book')
       .populate('packageId', 'name');

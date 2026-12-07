@@ -109,6 +109,7 @@ describe('Admin operations backend', () => {
       title: 'Admin Ops Book',
       slug: 'admin-ops-book',
       description: 'A backend operations test book',
+      status: 'published',
       author: admin._id,
       category: new mongoose.Types.ObjectId(),
       price: 200,

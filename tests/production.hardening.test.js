@@ -9,9 +9,13 @@ const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const app = require('../server');
 const User = require('../src/models/User');
+const Category = require('../src/models/Category');
+const Book = require('../src/models/Book');
+const PublishPackage = require('../src/models/PublishPackage');
 const Content = require('../src/models/Content');
 const PublishRequest = require('../src/models/PublishRequest');
 const PublishingTermsAcceptance = require('../src/models/PublishingTermsAcceptance');
+const PublishingTermsVersion = require('../src/models/PublishingTermsVersion');
 const { generateToken } = require('../src/utils/tokenUtils');
 const { buildOpenApiSpec } = require('../src/docs/openapiSpec');
 const { buildCorsOptions } = require('../src/config/http');
@@ -44,7 +48,8 @@ beforeEach(async () => {
     User.deleteMany({}),
     Content.deleteMany({}),
     PublishRequest.deleteMany({}),
-    PublishingTermsAcceptance.deleteMany({})
+    PublishingTermsAcceptance.deleteMany({}),
+    PublishingTermsVersion.deleteMany({})
   ]);
   author = await User.create({
     name: 'Terms Author', email: 'terms-author@example.com', password: 'password123', role: 'author'
@@ -145,6 +150,30 @@ test('same terms version cannot silently represent changed legal content', async
     .send({ version: '2026-11-25' })
     .expect(409);
   expect(conflict.body.error).toBe('PUBLISHING_TERMS_VERSION_CONFLICT');
+  await request(app).post('/api/authors/me/publishing-terms/accept')
+    .set('Authorization', `Bearer ${adminToken}`).send({ version: '2026-11-25' }).expect(409);
+});
+
+test('draft submission and resubmission require the author’s current acceptance', async () => {
+  const category = await Category.create({ name: 'Terms category', slug: 'terms-category' });
+  const book = await Book.create({ title: 'Terms Draft', slug: 'terms-draft', description: 'Draft', author: author._id, category: category._id, mrp: 100 });
+  const pack = await PublishPackage.create({ name: 'Terms package', description: 'Test package', price: 100 });
+  const submit = () => request(app).post(`/api/authors/me/books/${book._id}/submit`)
+    .set('Authorization', `Bearer ${authorToken}`).send({ packageId: pack._id, fileUrl: 'https://example.com/draft.pdf' });
+  const accept = (token) => request(app).post('/api/authors/me/publishing-terms/accept')
+    .set('Authorization', `Bearer ${token}`).send({ version: process.env.PUBLISHING_TERMS_VERSION });
+
+  await accept(adminToken).expect(201);
+  expect((await submit().expect(403)).body.error).toBe('PUBLISHING_TERMS_ACCEPTANCE_REQUIRED');
+  const accepted = await accept(authorToken).expect(201);
+  const submitted = await submit().expect(201);
+  expect(submitted.body.data.publishRequest).toMatchObject({ status: 'PENDING', termsAcceptance: accepted.body.data._id });
+  await PublishRequest.updateOne({ _id: submitted.body.data.publishRequest._id }, { status: 'CHANGES_REQUESTED' });
+  await Content.updateOne({ key: 'global' }, { termsSectionsJson: '[{"title":"Revised","content":"Revised terms"}]' });
+  expect((await submit().expect(409)).body.error).toBe('PUBLISHING_TERMS_VERSION_CONFLICT');
+  await Book.deleteOne({ _id: book._id });
+  await PublishPackage.deleteOne({ _id: pack._id });
+  await Category.deleteOne({ _id: category._id });
 });
 
 test('admin operations expose truthful courier capabilities and protected runtime metrics', async () => {

@@ -25,8 +25,8 @@ const getMyAuthorApplication = async (req, res) => {
 
 const listAuthorApplications = async (req, res) => {
   try {
-    const applications = await authorApplicationService.list(req.query);
-    res.json({ success: true, data: applications });
+    const result = await authorApplicationService.list(req.query);
+    res.json({ success: true, ...result });
   } catch (error) {
     sendError(res, error);
   }

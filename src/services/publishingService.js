@@ -29,7 +29,6 @@ class PublishingService {
       throw error;
     }
 
-    const acceptance = await this.termsService.assertAccepted(user);
     return this.repository.createPublishRequest({
       user: user._id,
       title,
@@ -37,16 +36,12 @@ class PublishingService {
       wordCount,
       packageId,
       fileUrl,
-      ...(acceptance ? {
-        termsAcceptance: acceptance._id,
-        termsVersion: acceptance.version,
-        termsAcceptedAt: acceptance.acceptedAt
-      } : {})
+      ...await this.termsService.getSubmissionSnapshot(user)
     });
   }
 
-  listActivePackages() {
-    return this.repository.listActivePackages();
+  listActivePackages(filters) {
+    return this.repository.listActivePackages(filters);
   }
 
   listPackages(filters = {}) {

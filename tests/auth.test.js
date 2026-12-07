@@ -2,6 +2,8 @@ jest.setTimeout(600000); // 10 minutes for MongoDB download
 const request = require('supertest');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
+process.env.CORS_ORIGINS = 'https://staging.harglimpublishers.com';
+process.env.CORS_ALLOW_CREDENTIALS = 'true';
 const app = require('../server');
 const User = require('../src/models/User');
 const AuthSession = require('../src/models/AuthSession');
@@ -31,6 +33,86 @@ beforeEach(async () => {
   await AuthIdentity.deleteMany({});
   await AuthorApplication.deleteMany({});
   authService.googleProvider = googleIdentityProvider;
+});
+
+test('password reset consumes one token and revokes previous access and refresh tokens', async () => {
+  const email = 'password-recovery@example.com';
+  await User.create({ name: 'Recovery Reader', email, password: 'original123' });
+  const login = await request(app).post('/api/auth/login').send({ email, password: 'original123' }).expect(200);
+  const oldTokens = login.body.data;
+  const issue = await request(app).post('/api/auth/forgot-password').send({ email }).expect(200);
+  const path = `/api/auth/reset-password/${issue.body.data.resetToken}`;
+  const results = await Promise.all([1, 2].map(() => request(app).post(path).send({ password: 'newpass123' })));
+  expect(results.map(result => result.status).sort()).toEqual([200, 400]);
+  const updated = results.find(result => result.status === 200).body.data;
+  await request(app).get('/api/auth/me').set('Authorization', `Bearer ${oldTokens.token}`).expect(401);
+  await request(app).post('/api/auth/refresh').send({ refreshToken: oldTokens.refreshToken }).expect(401);
+  await request(app).get('/api/auth/me').set('Authorization', `Bearer ${updated.token}`).expect(200);
+  const refreshes = await Promise.all([1, 2].map(() => request(app).post('/api/auth/refresh').send({ refreshToken: updated.refreshToken })));
+  expect(refreshes.map(result => result.status).sort()).toEqual([200, 401]);
+  await User.updateOne({ email }, { isActive: false });
+  await request(app).get('/api/auth/me').set('Authorization', `Bearer ${updated.token}`).expect(403);
+});
+
+test('production recovery responds generically and delivers only to existing active accounts', async () => {
+  const email = 'production-recovery@example.com';
+  await User.create({ name: 'Recovery Reader', email, password: 'original123' });
+  const originalEnv = process.env.NODE_ENV;
+  const delivery = jest.spyOn(authService, 'deliverReset').mockResolvedValue(false);
+  process.env.NODE_ENV = 'production';
+  try {
+    const known = await request(app).post('/api/auth/forgot-password').send({ email }).expect(200);
+    const unknown = await request(app).post('/api/auth/forgot-password').send({ email: 'unknown-recovery@example.com' }).expect(200);
+    expect(known.body).toEqual(unknown.body);
+    expect(known.body.data.resetToken).toBeUndefined();
+    expect(delivery).toHaveBeenCalledTimes(1);
+    const [, token] = delivery.mock.calls[0];
+    await request(app).post(`/api/auth/reset-password/${token}`).send({ password: 'newpass123' }).expect(400);
+  } finally {
+    process.env.NODE_ENV = originalEnv;
+    delivery.mockRestore();
+  }
+});
+
+test('opt-in cookie login rotates sessions and rejects cross-origin writes while bearer login still works', async () => {
+  const keys = ['AUTH_COOKIE_MODE_ENABLED', 'AUTH_COOKIE_SAME_SITE', 'CORS_ORIGINS', 'CORS_ALLOW_CREDENTIALS'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const origin = 'https://staging.harglimpublishers.com';
+  Object.assign(process.env, {
+    AUTH_COOKIE_MODE_ENABLED: 'true', AUTH_COOKIE_SAME_SITE: 'none',
+    CORS_ORIGINS: origin, CORS_ALLOW_CREDENTIALS: 'true'
+  });
+  try {
+    const email = 'cookie-reader@example.com';
+    const password = 'cookie-password-123';
+    await User.create({ name: 'Cookie Reader', email, password });
+    const mode = { Origin: origin, 'X-Auth-Mode': 'cookie' };
+    const legacy = await request(app).post('/api/auth/login').send({ email, password }).expect(200);
+    expect(legacy.body.data.token).toBeDefined();
+    expect(legacy.headers['set-cookie']).toBeUndefined();
+    await request(app).post('/api/auth/login').set('X-Auth-Mode', 'cookie').send({ email, password }).expect(403);
+    const login = await request(app).post('/api/auth/login').set(mode).send({ email, password }).expect(200);
+    expect(login.body.data.token).toBeUndefined();
+    expect(login.body.data.refreshToken).toBeUndefined();
+    expect(login.headers['cache-control']).toBe('no-store');
+    expect(login.headers['access-control-allow-credentials']).toBe('true');
+    const cookies = (result) => result.headers['set-cookie'].map(cookie => cookie.split(';')[0]).join('; ');
+    for (const cookie of login.headers['set-cookie']) expect(cookie).toMatch(/HttpOnly; Secure; SameSite=None/);
+    await request(app).get('/api/auth/me').set(mode).set('Cookie', cookies(login)).expect(200);
+    await request(app).get('/api/auth/me').set('Cookie', cookies(login)).expect(401);
+    await request(app).post('/api/auth/logout').set({ ...mode, Origin: 'https://untrusted.example' })
+      .set('Cookie', cookies(login)).expect(403);
+    const refreshed = await request(app).post('/api/auth/refresh').set(mode).set('Cookie', cookies(login)).expect(200);
+    await request(app).post('/api/auth/refresh').set(mode).set('Cookie', cookies(login)).expect(401);
+    const logout = await request(app).post('/api/auth/logout').set(mode).set('Cookie', cookies(refreshed)).expect(200);
+    expect(logout.headers['set-cookie']).toHaveLength(2);
+    await request(app).post('/api/auth/refresh').set(mode).set('Cookie', cookies(refreshed)).expect(401);
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
 });
 
 describe('Auth API', () => {

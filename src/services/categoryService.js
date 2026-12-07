@@ -2,6 +2,7 @@ const categoryRepository = require('../repositories/categoryRepository');
 const eventBus = require('../events/eventBus');
 const { DOMAIN_EVENTS } = require('../events/eventCatalog');
 const logger = require('../utils/logger');
+const { serializePublicBook } = require('../utils/publicBook');
 
 class CategoryServiceError extends Error {
   constructor(message, statusCode = 500, details = {}) {
@@ -50,23 +51,19 @@ class CategoryService {
   }
 
   async listPublicCategories(filters = {}) {
-    return this.repository.search(
-      { ...filters, active: filters.active === undefined ? true : filters.active },
-      { page: filters.page, limit: filters.limit }
-    );
+    return this.repository.search({ ...filters, active: filters.active ?? true }, filters, { publicView: true });
   }
 
   async getPublicCategory(slug) {
-    const category = await this.repository.findBySlug(slug);
-    if (!category || category.active === false) throw new CategoryNotFoundError();
-    await this.refreshBookCount(category._id);
-    return this.repository.findBySlug(slug);
+    const category = await this.repository.findPublicBySlug(slug);
+    if (!category) throw new CategoryNotFoundError();
+    return category;
   }
 
   async getCategoryBooks(slug, filters = {}) {
     const category = await this.getPublicCategory(slug);
     const result = await this.repository.listBooksByCategory(category._id, filters, filters);
-    return { category, books: result.items, pagination: result.pagination };
+    return { category, books: result.items.map(serializePublicBook), pagination: result.pagination };
   }
 
   async listAdminCategories(filters = {}) {
@@ -76,8 +73,8 @@ class CategoryService {
   async getAdminCategory(id) {
     const category = await this.repository.findById(id);
     if (!category) throw new CategoryNotFoundError();
-    await this.refreshBookCount(category._id);
-    return this.repository.findById(id);
+    category.bookCount = await this.repository.countBooks(category._id);
+    return category;
   }
 
   async createCategory(data, actor = {}, options = {}) {
@@ -138,11 +135,6 @@ class CategoryService {
     await this.publishCategoryEvent(DOMAIN_EVENTS.CATEGORY_DELETED, updated, actor, options);
     this.logger.info('category.deleted', { categoryId: updated._id, slug: updated.slug });
     return updated;
-  }
-
-  async refreshBookCount(categoryId, options = {}) {
-    const count = await this.repository.countBooks(categoryId, { activeOnly: true }, options);
-    return this.repository.updateBookCount(categoryId, count, options);
   }
 
   validateCategoryPayload(data = {}, options = {}) {

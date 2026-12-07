@@ -1,12 +1,14 @@
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const authRepository = require('../repositories/authRepository');
 const googleIdentityProvider = require('./googleIdentityProvider');
-const { sendWelcomeEmail } = require('../utils/emailService');
+const { sendWelcomeEmail, sendPasswordResetEmail } = require('../utils/emailService');
 const { generateToken } = require('../utils/tokenUtils');
 const logger = require('../utils/logger');
 
 const REFRESH_TOKEN_BYTES = 48;
 const DEFAULT_REFRESH_DAYS = 30;
+const RESET_REPLY = 'If the account can receive a reset link, an email will be sent.';
 
 const toAuthUser = (user) => ({
   _id: user.id || user._id,
@@ -30,15 +32,17 @@ const refreshExpiry = () => {
 };
 
 class AuthService {
-  constructor(repository = authRepository, googleProvider = googleIdentityProvider) {
+  constructor(repository = authRepository, googleProvider = googleIdentityProvider, deliverReset = sendPasswordResetEmail) {
     this.repository = repository;
     this.googleProvider = googleProvider;
+    this.deliverReset = deliverReset;
   }
 
   async issueTokens(user, context = {}) {
     const refreshToken = crypto.randomBytes(REFRESH_TOKEN_BYTES).toString('hex');
     const session = await this.repository.createSession({
       user: user._id,
+      authVersion: user.authVersion ?? 0,
       refreshTokenHash: hashToken(refreshToken),
       userAgent: context.userAgent,
       ipAddress: context.ipAddress,
@@ -48,7 +52,7 @@ class AuthService {
 
     return {
       user: toAuthUser(user),
-      token: generateToken(user._id),
+      token: generateToken(user._id, user.authVersion ?? 0),
       refreshToken,
       refreshTokenExpiresAt: session.expiresAt
     };
@@ -158,15 +162,21 @@ class AuthService {
     }
   }
 
-  async refresh({ userId, refreshToken }, context = {}) {
+  async refresh({ userId, authVersion, refreshToken }, context = {}) {
     if (refreshToken) {
+      if (typeof refreshToken !== 'string' || !/^[0-9a-f]{96}$/.test(refreshToken)) {
+        throw serviceError('Invalid or expired refresh token', 401);
+      }
       const session = await this.repository.findSessionByRefreshTokenHash(hashToken(refreshToken));
       if (!session || session.revokedAt || new Date(session.expiresAt) <= new Date()) {
         throw serviceError('Invalid or expired refresh token', 401);
       }
 
-      const user = await this.repository.findUserById(session.user);
-      if (!user || user.isActive === false) throw serviceError('User not found', 404);
+      const user = await this.repository.findUserById(session.user, { forAuth: true });
+      if (!user || user.isActive === false || (session.authVersion ?? 0) !== (user.authVersion ?? 0)
+        || !(await this.repository.consumeRefreshSession(session._id))) {
+        throw serviceError('Invalid or expired refresh token', 401);
+      }
 
       const rotated = await this.issueTokens(user, context);
       const replacement = await this.repository.findSessionByRefreshTokenHash(hashToken(rotated.refreshToken));
@@ -174,8 +184,10 @@ class AuthService {
       return rotated;
     }
 
-    const user = await this.repository.findUserById(userId);
-    if (!user) throw serviceError('User not found', 404);
+    const user = userId && await this.repository.findUserById(userId, { forAuth: true });
+    if (!user || user.isActive === false || (authVersion ?? 0) !== (user.authVersion ?? 0)) {
+      throw serviceError('Invalid or expired refresh token', 401);
+    }
     return this.issueTokens(user, context);
   }
 
@@ -185,7 +197,7 @@ class AuthService {
       return { message: 'Logged out from all sessions' };
     }
 
-    if (refreshToken) {
+    if (typeof refreshToken === 'string' && /^[0-9a-f]{96}$/.test(refreshToken)) {
       const session = await this.repository.findSessionByRefreshTokenHash(hashToken(refreshToken));
       if (session) await this.repository.revokeSession(session._id);
     }
@@ -194,39 +206,57 @@ class AuthService {
   }
 
   async forgotPassword(email) {
-    const user = await this.repository.findUserByEmail(email);
-    if (!user) return { message: 'If an account exists, a reset token has been generated' };
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (normalizedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) return { message: RESET_REPLY };
+    const user = await this.repository.findUserByEmail(normalizedEmail).catch(error => {
+      if (error.code !== 'AMBIGUOUS_EMAIL') throw error;
+      logger.warn('auth.password_reset_ambiguous_identity');
+      return null;
+    });
+    if (!user || user.isActive === false) return { message: RESET_REPLY };
     const resetToken = crypto.randomBytes(32).toString('hex');
-    user.passwordResetToken = crypto.createHash('sha256').update(resetToken).digest('hex');
-    user.passwordResetExpires = new Date(Date.now() + 10 * 60 * 1000);
-    await this.repository.saveUser(user);
-    return {
-      message: 'Password reset token generated',
-      ...(process.env.NODE_ENV !== 'production' && { resetToken })
-    };
+    const tokenHash = hashToken(resetToken);
+    const saved = await this.repository.setResetToken(user._id, tokenHash, new Date(Date.now() + 10 * 60 * 1000));
+    if (!saved.matchedCount) return { message: RESET_REPLY };
+    if (process.env.NODE_ENV === 'test') return { message: RESET_REPLY, resetToken };
+    // Return the same response without waiting on the provider for known accounts.
+    Promise.resolve().then(() => this.deliverReset(user.email, resetToken)).then(async (sent) => {
+      if (!sent) {
+        await this.repository.clearResetToken(user._id, tokenHash);
+        logger.warn('auth.password_reset_delivery_failed');
+      }
+    }).catch(async () => {
+      logger.warn('auth.password_reset_delivery_failed');
+      await this.repository.clearResetToken(user._id, tokenHash).catch(() => logger.warn('auth.password_reset_cleanup_failed'));
+    });
+    return { message: RESET_REPLY };
   }
 
   async resetPassword(token, password, context = {}) {
-    if (!password || String(password).length < 6) throw serviceError('Password must be at least 6 characters', 400);
-    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const user = await this.repository.findUserByResetToken(tokenHash);
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw serviceError('Invalid or expired reset token', 400);
+    const user = await this.replacePassword({ passwordResetToken: hashToken(token), passwordResetExpires: { $gt: new Date() },
+      isActive: { $ne: false },
+      $or: [{ passwordResetPurpose: { $ne: 'author-invite' } }, { role: 'author', password: { $in: [null, ''] } }]
+    }, password);
     if (!user) throw serviceError('Invalid or expired reset token', 400);
-    user.password = password;
-    user.passwordResetToken = undefined;
-    user.passwordResetExpires = undefined;
-    await this.repository.saveUser(user);
-    await this.repository.revokeUserSessions(user._id);
     return this.issueTokens(user, context);
   }
 
   async changePassword(userId, currentPassword, nextPassword, context = {}) {
-    if (!nextPassword || String(nextPassword).length < 6) throw serviceError('Password must be at least 6 characters', 400);
     const user = await this.repository.findUserById(userId).select('+password');
-    if (!user || !(await user.matchPassword(currentPassword))) throw serviceError('Invalid current password', 401);
-    user.password = nextPassword;
-    await this.repository.saveUser(user);
-    await this.repository.revokeUserSessions(user._id);
-    return this.issueTokens(user, context);
+    if (!user || typeof currentPassword !== 'string' || !(await user.matchPassword(currentPassword))) throw serviceError('Invalid current password', 401);
+    const updated = await this.replacePassword({ _id: userId, password: user.password, isActive: { $ne: false } }, nextPassword);
+    if (!updated) throw serviceError('Invalid current password', 401);
+    return this.issueTokens(updated, context);
+  }
+
+  async replacePassword(filter, password) {
+    if (typeof password !== 'string' || password.length < 6 || Buffer.byteLength(password) > 72) {
+      throw serviceError('Password must be at least 6 characters and no more than 72 bytes', 400);
+    }
+    const user = await this.repository.replacePassword(filter, await bcrypt.hash(password, 10));
+    if (user) await this.repository.revokeOlderSessions(user._id, user.authVersion);
+    return user;
   }
 
   getCurrentUser(userId) {

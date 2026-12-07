@@ -1,12 +1,15 @@
 const adminCoreRepository = require('../repositories/adminCoreRepository');
 const { sendPublishRequestUpdate } = require('../utils/emailService');
-const { sendAuthorInviteEmail } = require('../utils/emailService');
-const crypto = require('crypto');
+const { prepareInvitation, resendInvitation, invitationStatus } = require('./authorInvitationService');
+const authService = require('./authService');
+const mongoose = require('mongoose');
+const orderService = require('./orderService');
+const shipmentService = require('./shipmentService');
 const authorAccessService = require('./authorAccessService');
 const { isPaidAuthorDashboardAccessEnabled } = require('../config/features');
 const { createBaseSlug, slugCandidate, isBookSlugDuplicateError } = require('../utils/bookSlug');
 const { royaltyPerCopyFromBook } = require('../utils/royaltyCalculation');
-const { normalizeBookLanguageInput } = require('../utils/bookLanguage');
+const { normalizeBookLanguage } = require('../utils/bookLanguage');
 
 const notFound = (message) => {
   const error = new Error(message);
@@ -14,10 +17,9 @@ const notFound = (message) => {
   return error;
 };
 
-const serviceError = (message, statusCode = 400, code) => {
+const serviceError = (message, statusCode = 400) => {
   const error = new Error(message);
   error.statusCode = statusCode;
-  if (code) error.code = code;
   return error;
 };
 
@@ -90,13 +92,10 @@ const buildCreatedAtSort = (value) => {
 };
 
 const normalizeBookPricingInput = (payload = {}) => {
-  let data;
-  try {
-    data = normalizeBookLanguageInput(payload);
-  } catch (error) {
-    throw serviceError(error.message, 400, error.code);
-  }
+  const data = { ...payload };
   delete data.slug;
+  delete data.catalogLanguage;
+  if (data.language !== undefined) data.language = normalizeBookLanguage(data.language);
   const hasMrp = hasValue(data.mrp);
   const hasPrice = hasValue(data.price);
 
@@ -115,6 +114,9 @@ const sanitizeUser = (user) => {
   delete data.password;
   delete data.passwordResetToken;
   delete data.passwordResetExpires;
+  delete data.passwordResetRequestedAt;
+  delete data.passwordResetPurpose;
+  delete data.authorInvitation;
   return data;
 };
 
@@ -147,7 +149,9 @@ class AdminCoreService {
     if (filters.role) query.role = filters.role;
     if (filters.isActive !== undefined) query.isActive = String(filters.isActive) === 'true';
     if (filters.search || filters.q) {
-      const regex = new RegExp(escapeRegex(filters.search || filters.q), 'i');
+      const term = filters.search || filters.q;
+      if (typeof term !== 'string' || term.length > 100) throw serviceError('Invalid user search');
+      const regex = new RegExp(escapeRegex(term.trim()), 'i');
       query.$or = [{ name: regex }, { email: regex }];
     }
     const [data, total] = await Promise.all([
@@ -192,9 +196,9 @@ class AdminCoreService {
   }
 
   async getUser(id) {
-    const user = await this.repository.findUserById(id);
+    const user = await this.repository.findUserById(id, { includeInvitation: true });
     if (!user) throw notFound('User not found');
-    return user;
+    return { ...sanitizeUser(user), ...(user.authorInvitation && invitationStatus(user)) };
   }
 
   async createUser(payload = {}, actor) {
@@ -216,57 +220,59 @@ class AdminCoreService {
     if (!allowedRoles.has(role)) throw serviceError('Invalid user role');
     if (isActive === undefined) throw serviceError('Invalid user status');
 
+    const reuseAuthor = (existing) => {
+      if (!isAuthorInvite || existing?.role !== 'author') throw serviceError('User with this email already exists', 409);
+      return { ...sanitizeUser(existing), reused: true,
+        ...(existing.authorInvitation && invitationStatus(existing)) };
+    };
     const existing = await this.repository.findUserByEmail(email);
-    if (existing) throw serviceError('User with this email already exists', 409);
+    if (existing) return reuseAuthor(existing);
 
     try {
-      const inviteToken = isAuthorInvite ? crypto.randomBytes(32).toString('hex') : null;
-      const user = await this.repository.createUser({
+      const needsEntitlement = role === 'author' && actor && isPaidAuthorDashboardAccessEnabled();
+      let user = await this.repository.createUser({
         name,
         email,
         ...(password && { password }),
         role,
         isActive,
-        ...(inviteToken && {
-          passwordResetToken: crypto.createHash('sha256').update(inviteToken).digest('hex'),
-          passwordResetExpires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-        })
+        ...(isAuthorInvite && isActive && !needsEntitlement && prepareInvitation(email))
       });
 
-      if (role === 'author' && actor && isPaidAuthorDashboardAccessEnabled()) {
+      if (needsEntitlement) {
         try {
           await authorAccessService.adminGrantEntitlement(actor, user._id, 'Granted during admin author creation');
         } catch (error) {
           await this.repository.deleteUserById(user._id);
           throw error;
         }
+        if (isAuthorInvite && isActive) user = await resendInvitation(user) || user;
       }
 
-      const emailSent = inviteToken ? await sendAuthorInviteEmail(user, inviteToken) : undefined;
       return {
         ...sanitizeUser(user),
-        ...(inviteToken && { invited: true, emailSent })
+        ...(user.authorInvitation && invitationStatus(user))
       };
     } catch (error) {
       if (error && error.code === 11000) {
-        throw serviceError('User with this email already exists', 409);
+        return reuseAuthor(await this.repository.findUserByEmail(email));
       }
       throw error;
     }
   }
 
   async resendAuthorInvite(id) {
-    const user = await this.repository.findUserByIdWithPassword(id);
+    const user = await this.repository.findUserForInvitation(id);
     if (!user) throw notFound('User not found');
     if (user.role !== 'author') throw serviceError('Only author invitations can be resent');
     if (user.password) throw serviceError('User has already set a password', 409);
+    if (user.isActive === false) throw serviceError('Inactive authors cannot receive invitations', 409);
 
-    const inviteToken = crypto.randomBytes(32).toString('hex');
-    user.passwordResetToken = crypto.createHash('sha256').update(inviteToken).digest('hex');
-    user.passwordResetExpires = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    await this.repository.saveUser(user);
-    const emailSent = await sendAuthorInviteEmail(user, inviteToken);
-    return { _id: user._id, name: user.name, email: user.email, role: user.role, invited: true, emailSent };
+    const updated = await resendInvitation(user) || await this.repository.findUserForInvitation(id);
+    if (!updated || updated.password || updated.role !== 'author' || updated.isActive === false) {
+      throw serviceError('Author is no longer eligible for an invitation', 409);
+    }
+    return { _id: updated._id, name: updated.name, email: updated.email, role: updated.role, ...invitationStatus(updated) };
   }
 
   async updateUserRole(id, role) {
@@ -304,11 +310,9 @@ class AdminCoreService {
     return user;
   }
   async resetUserPassword(id, password) {
-    if (!password || String(password).length < 6) throw serviceError('Password must be at least 6 characters');
-    const user = await this.repository.findUserById(id);
+    if (!mongoose.isObjectIdOrHexString(id)) throw notFound('User not found');
+    const user = await authService.replacePassword({ _id: id }, password);
     if (!user) throw notFound('User not found');
-    user.password = password;
-    await this.repository.saveUser(user);
     return { _id: user._id, email: user.email, role: user.role };
   }
 
@@ -412,16 +416,27 @@ class AdminCoreService {
     return { data: orders, pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) } };
   }
 
-  async updateOrderStatus(id, status) {
+  async updateOrderStatus(id, status, actor) {
     status = normalizeOrderStatus(status);
+    if (!allowedOrderStatuses.has(status)) throw serviceError('Invalid order status');
+    if (!mongoose.isObjectIdOrHexString(id)) throw notFound('Order not found');
     const order = await this.repository.findOrderById(id);
     if (!order) throw notFound('Order not found');
-    order.status = status;
-    order.trackingUpdates.push({
-      status,
-      description: `Order status updated to ${status}`
-    });
-    return this.repository.saveOrder(order);
+    if (order.status === status) return order;
+    if (status === 'CANCELLED') return orderService.cancelOrder(id, actor);
+    const next = { PENDING: 'PROCESSING', PROCESSING: 'SHIPPED', SHIPPED: 'DELIVERED' };
+    if (!order.isPaid || next[order.status] !== status) throw serviceError('Invalid order status transition', 409);
+    if (status === 'SHIPPED' || status === 'DELIVERED') {
+      const shipment = await shipmentService.getShipmentByOrder(id);
+      if (shipment) {
+        await shipmentService.updateStatus(shipment._id, { status: status === 'SHIPPED' ? 'IN_TRANSIT' : 'DELIVERED' },
+          { actor: { userId: actor._id }, actorType: 'ADMIN' });
+        return this.repository.findOrderById(id);
+      }
+    }
+    const updated = await this.repository.transitionPaidOrder(id, order.status, status);
+    if (!updated) throw serviceError('Order changed before the status update', 409);
+    return updated;
   }
 
   async listPublishRequests(filters = {}) {
@@ -454,7 +469,9 @@ class AdminCoreService {
     return { data, pagination: { total, page: pageNum, limit: limitNum, pages: Math.ceil(total / limitNum) } };
   }
 
-  async updatePublishRequestStatus(id, status) {
+  async updatePublishRequestStatus(id, status, actor) {
+    if (['APPROVED', 'accepted', 'approved'].includes(status)) return this.approveAndPublishBook(actor, id);
+    if (!allowedPublishStatuses.has(status)) throw serviceError('Invalid publishing status');
     const request = await this.repository.updatePublishRequestStatus(id, status);
     if (!request) throw notFound('Request not found');
     if (request.user) sendPublishRequestUpdate(request.user, request, status);
@@ -492,22 +509,21 @@ class AdminCoreService {
   }
 
   async approveAndPublishBook(adminUser, id, notes = 'Approved and published') {
-    const request = await this.repository.findPublishRequestById(id);
-    if (!request) throw notFound('Publish request not found');
-
-    const updated = await this.repository.updatePublishRequestDetails(id, {
-      status: 'APPROVED',
-      adminNotes: notes,
-      reviewedBy: adminUser._id,
-      reviewedAt: new Date()
+    if (!mongoose.isObjectIdOrHexString(id)) throw notFound('Publish request not found');
+    const { updated, notify } = await mongoose.connection.transaction(async (session) => {
+      const request = await this.repository.findPublishRequestById(id, session);
+      if (!request) throw notFound('Publish request not found');
+      if (request.book && request.book.status !== 'published') {
+        const book = await this.repository.updateBook(request.book._id || request.book, { status: 'published' }, session);
+        if (!book) throw notFound('Linked book not found');
+      }
+      if (request.status === 'APPROVED') return { updated: request, notify: false };
+      const updated = await this.repository.updatePublishRequestDetails(id, {
+        status: 'APPROVED', adminNotes: notes, reviewedBy: adminUser._id, reviewedAt: new Date()
+      }, session);
+      return { updated, notify: true };
     });
-
-    if (request.book) {
-      const bookId = request.book._id || request.book;
-      await this.repository.updateBook(bookId, { status: 'published' });
-    }
-
-    if (updated.user) sendPublishRequestUpdate(updated.user, updated, 'APPROVED');
+    if (notify && updated.user) sendPublishRequestUpdate(updated.user, updated, 'APPROVED');
     return updated;
   }
 

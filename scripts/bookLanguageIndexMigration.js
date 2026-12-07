@@ -9,7 +9,7 @@ const APPLY = process.argv.includes('--apply');
 const EXPECTED_OVERRIDE = '_searchLanguage';
 
 const run = async () => {
-  await mongoose.connect(process.env.MONGODB_URI);
+  await mongoose.connect(process.env.MONGODB_URI, { autoIndex: false, autoCreate: false });
   const indexes = await Book.collection.indexes();
   const textIndex = indexes.find((index) => Object.values(index.key || {}).includes('text'));
   const report = {

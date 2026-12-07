@@ -9,17 +9,16 @@ const serviceError = (message, statusCode) => {
 };
 
 const roundMoney = (num) => Math.round((num + Number.EPSILON) * 100) / 100;
+const DAY_MS = 86400000;
 
-const parseDate = (value, field) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) throw serviceError(`${field} must be a valid date`, 400);
+const readPeriodDate = (value, field, endOfDay = false) => {
+  if (value === undefined) return null;
+  const day = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const date = new Date(day && endOfDay ? `${value}T23:59:59.999Z` : value);
+  if (typeof value !== 'string' || !Number.isFinite(+date) || (day && date.toISOString().slice(0, 10) !== value)) {
+    throw serviceError(`${field} must be a valid date`, 400);
+  }
   return date;
-};
-
-const validateDateOrder = (startDate, endDate) => {
-  if (startDate > endDate) throw serviceError('from must be before or equal to to', 400);
-  const diffDays = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24));
-  if (diffDays > 365) throw serviceError('Custom date range cannot exceed 365 days', 400);
 };
 
 const authorizeAuthorOrAdmin = (authorId, actor) => {
@@ -46,6 +45,7 @@ class AuthorDashboardService {
     let totalGrossRevenue = 0;
     let totalAccruedKnown = 0;
     let unresolvedLegacySales = 0;
+    const unattributed = { unitsSold: 0, grossBookRevenue: 0, knownAccruedRoyalty: 0, unresolvedLegacySales: 0 };
 
     const bookStatsMap = new Map();
     authorBookMap.forEach((book, id) => {
@@ -70,7 +70,7 @@ class AuthorDashboardService {
         const itemBookId = item.book ? (item.book._id || item.book).toString() : null;
         const itemAuthorId = item.author ? item.author.toString() : (item.book && item.book.author ? item.book.author.toString() : null);
 
-        const isAuthorBook = itemAuthorId === String(authorId) || (itemBookId && authorBookMap.has(itemBookId));
+        const isAuthorBook = itemAuthorId ? itemAuthorId === String(authorId) : authorBookMap.has(itemBookId);
 
         if (isAuthorBook) {
           const qty = item.quantity || 0;
@@ -91,22 +91,21 @@ class AuthorDashboardService {
             unresolvedLegacySales += 1;
           }
 
-          if (itemBookId && bookStatsMap.has(itemBookId)) {
-            const bStat = bookStatsMap.get(itemBookId);
-            bStat.unitsSold += qty;
-            bStat.grossBookRevenue += lineGross;
-            if (lineRoyalty !== null) {
-              bStat.knownAccruedRoyalty += lineRoyalty;
-            } else {
-              bStat.unresolvedLegacySales += 1;
-            }
+          const bStat = bookStatsMap.get(itemBookId) || unattributed;
+          bStat.unitsSold += qty;
+          bStat.grossBookRevenue += lineGross;
+          if (lineRoyalty !== null) {
+            bStat.knownAccruedRoyalty += lineRoyalty;
+          } else {
+            bStat.unresolvedLegacySales += 1;
           }
 
           if (recentSales.length < 10) {
             recentSales.push({
               orderNumber: order.orderNumber,
               bookId: itemBookId,
-              bookTitle: item.book ? item.book.title : 'Book',
+              bookTitle: item.book?.title ?? null,
+              bookIdentityStatus: item.book?.title ? 'KNOWN' : 'UNAVAILABLE',
               quantity: qty,
               unitPrice,
               grossRevenue: roundMoney(lineGross),
@@ -145,7 +144,12 @@ class AuthorDashboardService {
       books: bookCounts,
       sales: {
         unitsSold: totalUnitsSold,
-        grossBookRevenue: roundMoney(totalGrossRevenue)
+        grossBookRevenue: roundMoney(totalGrossRevenue),
+        unattributed: {
+          ...unattributed,
+          grossBookRevenue: roundMoney(unattributed.grossBookRevenue),
+          knownAccruedRoyalty: roundMoney(unattributed.knownAccruedRoyalty)
+        }
       },
       royalties: {
         accruedKnown: roundMoney(totalAccruedKnown),
@@ -165,29 +169,17 @@ class AuthorDashboardService {
   async getAuthorAnalytics(authorId, actor, { range = '30d', from, to } = {}) {
     authorizeAuthorOrAdmin(authorId, actor);
 
-    let endDate = new Date();
-    let startDate = new Date();
-
-    if ((from && !to) || (!from && to)) {
-      throw serviceError('from and to must be provided together', 400);
-    }
-    if (from && to) {
-      startDate = parseDate(from, 'from');
-      endDate = parseDate(to, 'to');
-    } else {
-      const rangeMatch = String(range).match(/^(\d{1,3})d$/);
-      if (!rangeMatch) throw serviceError('range must use the format 7d, 30d, 90d, or up to 365d', 400);
-      const days = Number(rangeMatch[1]);
-      if (days < 1 || days > 365) throw serviceError('range must be between 1d and 365d', 400);
-      startDate.setDate(endDate.getDate() - days);
-    }
-    validateDateOrder(startDate, endDate);
+    const custom = from !== undefined || to !== undefined;
+    if (custom && (from === undefined || to === undefined)) throw serviceError('from and to are required together', 400);
+    const days = /^\d+d?$/.test(range) ? parseInt(range, 10) : NaN;
+    if (!custom && !(days >= 1 && days <= 365)) throw serviceError('range must be between 1 and 365 days', 400);
+    const endDate = custom ? readPeriodDate(to, 'to', true) : new Date();
+    const startDate = custom ? readPeriodDate(from, 'from') : new Date(+endDate - days * DAY_MS);
+    if (startDate > endDate || endDate - startDate > 365 * DAY_MS) throw serviceError('Invalid date range or range exceeds 365 days', 400);
 
     const { orders, authorBookMap } = await this.repository.findVerifiedOrdersForAuthor(authorId);
 
     const timeMap = new Map();
-    const includedOrders = new Set();
-    let saleLineCount = 0;
 
     orders.forEach((order) => {
       const orderDate = order.createdAt;
@@ -195,23 +187,23 @@ class AuthorDashboardService {
         const dateStr = orderDate.toISOString().split('T')[0];
 
         if (!timeMap.has(dateStr)) {
-          timeMap.set(dateStr, { date: dateStr, units: 0, revenue: 0, knownRoyalty: 0, unresolvedLegacyCount: 0 });
+          timeMap.set(dateStr, { date: dateStr, orders: 0, saleLines: 0, units: 0, revenue: 0, knownRoyalty: 0, unresolvedLegacyCount: 0 });
         }
 
         const bucket = timeMap.get(dateStr);
+        const previousLines = bucket.saleLines;
 
         order.items.forEach((item) => {
           const itemBookId = item.book ? (item.book._id || item.book).toString() : null;
           const itemAuthorId = item.author ? item.author.toString() : (item.book && item.book.author ? item.book.author.toString() : null);
 
-          if (itemAuthorId === String(authorId) || (itemBookId && authorBookMap.has(itemBookId))) {
-            includedOrders.add(String(order._id));
-            saleLineCount += 1;
+          if (itemAuthorId ? itemAuthorId === String(authorId) : authorBookMap.has(itemBookId)) {
             const qty = item.quantity || 0;
             const unitPrice = item.price || 0;
             const gross = qty * unitPrice;
 
             bucket.units += qty;
+            bucket.saleLines += 1;
             bucket.revenue += gross;
 
             const royalty = royaltyForOrderItem(item);
@@ -222,43 +214,26 @@ class AuthorDashboardService {
             }
           }
         });
+        if (bucket.saleLines > previousLines) bucket.orders += 1;
       }
     });
 
+    const totals = { orders: 0, saleLines: 0, units: 0, revenue: 0, knownRoyalty: 0, unresolvedLegacyCount: 0 };
+    const roundTotals = (values) => ({ ...values, revenue: roundMoney(values.revenue), knownRoyalty: roundMoney(values.knownRoyalty) });
     const series = Array.from(timeMap.values())
-      .map((item) => ({
-        date: item.date,
-        units: item.units,
-        revenue: roundMoney(item.revenue),
-        knownRoyalty: roundMoney(item.knownRoyalty),
-        unresolvedLegacyCount: item.unresolvedLegacyCount
-      }))
+      .filter((item) => item.orders > 0)
+      .map((item) => {
+        for (const field of Object.keys(totals)) totals[field] += item[field];
+        return roundTotals(item);
+      })
       .sort((a, b) => a.date.localeCompare(b.date));
 
-    const summary = series.reduce((totals, item) => ({
-      units: totals.units + item.units,
-      revenue: roundMoney(totals.revenue + item.revenue),
-      knownRoyalty: roundMoney(totals.knownRoyalty + item.knownRoyalty),
-      unresolvedLegacyCount: totals.unresolvedLegacyCount + item.unresolvedLegacyCount
-    }), { units: 0, revenue: 0, knownRoyalty: 0, unresolvedLegacyCount: 0 });
-
     return {
-      period: from && to ? 'custom' : range,
+      period: custom ? 'custom' : range,
       startDate,
       endDate,
-      bounds: {
-        from: startDate,
-        to: endDate,
-        timezone: 'UTC',
-        inclusion: 'inclusive'
-      },
-      summary: {
-        ...summary,
-        orderCount: includedOrders.size,
-        saleLineCount,
-        currency: 'INR',
-        dataStatus: summary.unresolvedLegacyCount > 0 ? 'PARTIAL' : 'COMPLETE'
-      },
+      bounds: { from: startDate, to: endDate, timezone: 'UTC', inclusion: 'inclusive' },
+      summary: { ...roundTotals(totals), orderCount: totals.orders, saleLineCount: totals.saleLines, currency: 'INR', dataStatus: totals.unresolvedLegacyCount ? 'PARTIAL' : 'COMPLETE' },
       series
     };
   }
@@ -277,9 +252,9 @@ class AuthorDashboardService {
 
     const allTransactions = [];
 
-    const fromDate = from ? parseDate(from, 'from') : null;
-    const toDate = to ? parseDate(to, 'to') : null;
-    if (fromDate && toDate) validateDateOrder(fromDate, toDate);
+    const fromDate = readPeriodDate(from, 'from');
+    const toDate = readPeriodDate(to, 'to', true);
+    if (fromDate && toDate && fromDate > toDate) throw serviceError('from must be before or equal to to', 400);
 
     orders.forEach((order) => {
       const orderDate = order.createdAt;
@@ -295,7 +270,7 @@ class AuthorDashboardService {
           return;
         }
 
-        if (itemAuthorId === String(authorId) || (itemBookId && authorBookMap.has(itemBookId))) {
+        if (itemAuthorId ? itemAuthorId === String(authorId) : authorBookMap.has(itemBookId)) {
           const qty = item.quantity || 0;
           const unitPrice = item.price || 0;
           const gross = qty * unitPrice;
@@ -308,7 +283,8 @@ class AuthorDashboardService {
           allTransactions.push({
             orderNumber: order.orderNumber,
             bookId: itemBookId,
-            bookTitle: item.book ? item.book.title : 'Book',
+            bookTitle: item.book?.title ?? null,
+            bookIdentityStatus: item.book?.title ? 'KNOWN' : 'UNAVAILABLE',
             quantity: qty,
             unitPrice,
             grossBookRevenue: roundMoney(gross),
@@ -324,8 +300,8 @@ class AuthorDashboardService {
       });
     });
 
-    const pageNum = parseInt(page, 10) || 1;
-    const limitNum = parseInt(limit, 10) || 10;
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 100);
     const skip = (pageNum - 1) * limitNum;
 
     const total = allTransactions.length;

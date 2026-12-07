@@ -75,7 +75,11 @@ class AuthorApplicationService {
     if (filters.status && !allowedStatuses.has(filters.status)) {
       throw new AuthorApplicationError('Invalid application status', 400);
     }
-    return this.repository.list(filters);
+    const search = filters.search ?? filters.q ?? '';
+    if (typeof search !== 'string' || search.length > 100) {
+      throw new AuthorApplicationError('Invalid application search', 400);
+    }
+    return this.repository.list({ ...filters, search: search.trim() });
   }
 
   async updateStatus(applicationId, status, admin) {

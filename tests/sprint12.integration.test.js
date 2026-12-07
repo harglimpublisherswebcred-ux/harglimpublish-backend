@@ -1,5 +1,9 @@
 process.env.JWT_SECRET = 'test_secret';
 process.env.NODE_ENV = 'test';
+process.env.CLOUDINARY_CLOUD_NAME = 'profile-test';
+process.env.RATE_LIMIT_MAX = '1000';
+
+const authorProfileImage = 'https://res.cloudinary.com/profile-test/image/upload/v1/harglim/images/author.jpg';
 
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
@@ -82,6 +86,11 @@ test('supports author application frontend contract and admin approval promotes 
 
   const list = await request(app).get('/api/admin/author-applications?status=pending').set('Authorization', `Bearer ${adminToken}`).expect(200);
   expect(list.body.data).toHaveLength(1);
+  await AuthorApplication.init();
+  const search = await request(app).get('/api/admin/author-applications?search=Contact&limit=1')
+    .set('Authorization', `Bearer ${adminToken}`).expect(200);
+  expect(search.body.data[0]._id).toBe(created.body.application._id);
+  expect(search.body.pagination).toMatchObject({ page: 1, limit: 1, total: 1 });
 
   await request(app).put(`/api/admin/author-applications/${created.body.application._id}/status`).set('Authorization', `Bearer ${adminToken}`).send({ status: 'approved' }).expect(200);
   expect((await User.findById(reader._id)).role).toBe('author');
@@ -395,7 +404,7 @@ test('supports author profile and payout detail frontend contracts', async () =>
     .send({
       name: 'Updated Author',
       bio: 'Author biography for profile page',
-      profileImage: 'https://example.com/author.jpg',
+      profileImage: authorProfileImage,
       email: 'changed@example.com'
     })
     .expect(200);
@@ -403,8 +412,35 @@ test('supports author profile and payout detail frontend contracts', async () =>
   expect(profile.body.success).toBe(true);
   expect(profile.body.data.name).toBe('Updated Author');
   expect(profile.body.data.bio).toBe('Author biography for profile page');
-  expect(profile.body.data.profileImage).toBe('https://example.com/author.jpg');
+  expect(profile.body.data.profileImage).toBe(authorProfileImage);
   expect(profile.body.data.email).toBe(author.email);
+
+  const directory = await request(app).get('/api/authors').expect(200);
+  const publicProfile = await request(app).get(`/api/authors/${author._id}`).expect(200);
+  const publicBook = await request(app).get(`/api/books/${book.slug}`).expect(200);
+  for (const publicAuthor of [directory.body.data.find(entry => entry._id === String(author._id)),
+    publicProfile.body.data, publicBook.body.data.author]) {
+    expect(publicAuthor).toMatchObject({ _id: String(author._id), profilePicture: authorProfileImage });
+    expect(publicAuthor.email).toBeUndefined();
+  }
+
+  const authors = await User.insertMany(Array.from({ length: 102 }, (_, i) => ({
+    name: `Directory Fixture ${i}`,
+    email: `directory-${i}@example.org`,
+    role: 'author',
+    isActive: i !== 101,
+  })));
+  const secondPage = await request(app)
+    .get('/api/authors').query({ q: 'Directory Fixture', page: 2, limit: 100 }).expect(200);
+  expect(secondPage.body.pagination).toEqual({ total: 101, page: 2, limit: 100, pages: 2 });
+  expect(secondPage.body.data).toHaveLength(1);
+  expect(secondPage.body.data[0]).toHaveProperty('bookCount', 0);
+  await request(app).get(`/api/authors/${authors[101]._id}`).expect(404);
+  const adminMatches = await request(app)
+    .get('/api/admin/users').set('Authorization', `Bearer ${adminToken}`)
+    .query({ role: 'author', search: 'Directory Fixture', page: 2, limit: 100 }).expect(200);
+  expect(adminMatches.body.pagination).toEqual({ total: 102, page: 2, limit: 100, pages: 2 });
+  expect(adminMatches.body.data).toHaveLength(2);
 
   const payout = await request(app)
     .put(`/api/authors/${author._id}/payment-details`)
@@ -533,29 +569,70 @@ test('persists the extended site-content contract and keeps admin image private'
 });
 
 test('manual royalty statements are informational, server-calculated and voidable', async () => {
-  const created = await request(app)
+  const previousAccessFlag = process.env.AUTHOR_DASHBOARD_PAID_ACCESS_ENABLED;
+  process.env.AUTHOR_DASHBOARD_PAID_ACCESS_ENABLED = 'false';
+  await Order.updateOne({ _id: order._id }, { $set: {
+    status: 'DELIVERED', isPaid: true, 'items.0.author': author._id, 'items.0.royaltyPerCopySnapshot': 12.5
+  } });
+  const authorRead = (resource) => request(app).get(`/api/authors/me/${resource}`)
+    .set('Authorization', `Bearer ${authorToken}`).expect(200);
+  const readAutomaticRoyalties = async () => {
+    const [history, dashboard, analytics, settlements] = await Promise.all([
+      authorRead('royalties'), authorRead('dashboard'), authorRead('analytics'), authorRead('royalty-settlements')
+    ]);
+    return {
+      history: history.body.data,
+      royalties: dashboard.body.data.royalties,
+      analytics: analytics.body.data.summary,
+      settlements: settlements.body
+    };
+  };
+  const automaticBefore = await readAutomaticRoyalties();
+  expect(automaticBefore.history.accruedKnown).toBe(12.5);
+  const payload = {
+    authorId: author._id,
+    note: 'Publisher statement',
+    items: [{ bookId: book._id, royaltyPerBook: 25.5, unitsSold: 4, totalRoyalty: 1 }],
+    totalRoyalty: 1
+  };
+  const create = (body) => request(app)
     .post('/api/admin/manual-royalties')
     .set('Authorization', `Bearer ${adminToken}`)
-    .send({
-      authorId: author._id,
-      note: 'Publisher statement',
-      items: [{ bookId: book._id, bookTitle: 'Ignored client title', royaltyPerBook: 25.5, unitsSold: 4, totalRoyalty: 1 }],
-      totalRoyalty: 1
-    })
-    .expect(201);
+    .set('Idempotency-Key', 'statement-retry-test')
+    .send(body);
+  const [created, retry] = await Promise.all([create(payload).expect(201), create(payload).expect(201)]);
+  expect(retry.body.data._id).toBe(created.body.data._id);
+  expect(created.body.data.requestKey).toBeUndefined();
+  expect((await create({ ...payload, note: 'Different statement' }).expect(409)).body.error).toBe('MANUAL_ROYALTY_IDEMPOTENCY_CONFLICT');
 
   expect(created.body.data.items[0].bookTitle).toBe(book.title);
   expect(created.body.data.items[0].totalRoyalty).toBe(102);
   expect(created.body.data.totalUnits).toBe(4);
   expect(created.body.data.totalRoyalty).toBe(102);
 
-  const previousAccessFlag = process.env.AUTHOR_DASHBOARD_PAID_ACCESS_ENABLED;
-  process.env.AUTHOR_DASHBOARD_PAID_ACCESS_ENABLED = 'false';
+  const saved = await request(app).get(`/api/admin/manual-royalties/${created.body.data._id}`)
+    .set('Authorization', `Bearer ${adminToken}`).expect(200);
+  expect(saved.body.data).toMatchObject({ _id: created.body.data._id, author: { _id: String(author._id) }, totalRoyalty: 102 });
   const mine = await request(app)
     .get('/api/authors/me/manual-royalties')
     .set('Authorization', `Bearer ${authorToken}`)
     .expect(200);
   expect(mine.body.data).toHaveLength(1);
+  expect(mine.body.data[0]).toMatchObject({ _id: saved.body.data._id, totalRoyalty: 102 });
+  expect(mine.headers['cache-control']).toBe('no-store');
+  expect(mine.body.data[0].author.email).toBeUndefined();
+  expect(mine.body.data[0].createdBy).toBeUndefined();
+  const otherAuthor = await User.create({ name: 'Other Author', email: 'other-royalty-author@example.com', password: 'password123', role: 'author' });
+  const otherStatements = await request(app).get('/api/authors/me/manual-royalties')
+    .query({ authorId: String(author._id) }).set('Authorization', `Bearer ${tokenFor(otherAuthor)}`).expect(200);
+  expect(otherStatements.body.data).toEqual([]);
+  expect(await readAutomaticRoyalties()).toEqual(automaticBefore);
+
+  const replacementFor = created.body.data._id;
+  const replace = (key) => request(app).post('/api/admin/manual-royalties')
+    .set('Authorization', `Bearer ${adminToken}`).set('Idempotency-Key', key)
+    .send({ ...payload, replacementFor });
+  expect((await replace('before-void').expect(409)).body.error).toBe('ROYALTY_REPLACEMENT_REQUIRES_VOID');
 
   await request(app)
     .post(`/api/admin/manual-royalties/${created.body.data._id}/void`)
@@ -568,8 +645,49 @@ test('manual royalty statements are informational, server-calculated and voidabl
     .set('Authorization', `Bearer ${authorToken}`)
     .expect(200);
   expect(afterVoid.body.data).toHaveLength(0);
+  const replacement = await replace('replacement-retry').expect(201);
+  expect(replacement.body.data.replacementFor).toBe(replacementFor);
+  expect((await replace('replacement-retry').expect(201)).body.data._id).toBe(replacement.body.data._id);
+  expect((await replace('duplicate-replacement').expect(409)).body.error).toBe('ROYALTY_REPLACEMENT_EXISTS');
+  for (const [status, id] of [['VOID', replacementFor], ['RECORDED', replacement.body.data._id]]) {
+    const filtered = await request(app).get('/api/admin/manual-royalties').query({ authorId: String(author._id), status })
+      .set('Authorization', `Bearer ${adminToken}`).expect(200);
+    expect(filtered.body.data).toHaveLength(1);
+    expect(filtered.body.data[0]).toMatchObject({ _id: id, status });
+  }
+  expect((await authorRead('manual-royalties')).body.data.map(statement => statement._id)).toEqual([replacement.body.data._id]);
+  expect(await readAutomaticRoyalties()).toEqual(automaticBefore);
   if (previousAccessFlag === undefined) delete process.env.AUTHOR_DASHBOARD_PAID_ACCESS_ENABLED;
   else process.env.AUTHOR_DASHBOARD_PAID_ACCESS_ENABLED = previousAccessFlag;
+});
+
+test('preserves book language through admin, public, and author reads', async () => {
+  await Book.init();
+  const adminBook = `/api/admin/books/${book._id}`;
+  await request(app).get(adminBook).set('Authorization', `Bearer ${adminToken}`).expect(200)
+    .expect(response => expect(response.body.data.language).toBeUndefined());
+  const languageUpdate = await request(app).put(adminBook).set('Authorization', `Bearer ${adminToken}`)
+    .send({ language: '  తెలుగు  ' });
+  expect({ status: languageUpdate.status, body: languageUpdate.body }).toMatchObject({
+    status: 200, body: { data: { language: 'తెలుగు' } }
+  });
+  await request(app).put(adminBook).set('Authorization', `Bearer ${adminToken}`)
+    .send({ language: 42 }).expect(400);
+  await request(app).put(adminBook).set('Authorization', `Bearer ${adminToken}`)
+    .send({ description: 'An unrelated edit' }).expect(200);
+  for (const [path, token] of [[adminBook, adminToken], [`/api/books/${book.slug}`], [`/api/authors/me/books/${book._id}`, authorToken]]) {
+    const read = request(app).get(path);
+    if (token) read.set('Authorization', `Bearer ${token}`);
+    const { body } = await read.expect(200);
+    expect((body.data.book || body.data).language).toBe('తెలుగు');
+  }
+  const myBooks = await request(app).get('/api/authors/me/books').set('Authorization', `Bearer ${authorToken}`).expect(200);
+  const search = await request(app).get('/api/search?q=Sprint').expect(200);
+  for (const response of [myBooks, search]) {
+    const saved = response.body.data.find(entry => entry._id === String(book._id));
+    expect(saved.language).toBe('తెలుగు');
+    expect(saved.catalogLanguage).toBeUndefined();
+  }
 });
 
 test('frontend compatibility aliases remain restricted to admins', async () => {
@@ -610,6 +728,9 @@ test('supports combined admin user update and frontend value normalization', asy
 });
 
 test('normalizes frontend order statuses without changing stored enum definitions', async () => {
+  await request(app).put(`/api/admin/orders/${order._id}/status`)
+    .set('Authorization', `Bearer ${adminToken}`).send({ status: 'Processing' }).expect(409);
+  await Order.updateOne({ _id: order._id }, { isPaid: true });
   await request(app)
     .put(`/api/admin/orders/${order._id}/status`)
     .set('Authorization', `Bearer ${adminToken}`)
@@ -617,6 +738,34 @@ test('normalizes frontend order statuses without changing stored enum definition
     .expect(200);
 
   expect((await Order.findById(order._id)).status).toBe('PROCESSING');
+});
+
+test('restricts tracking by order number to the owner and admin', async () => {
+  const path = `/api/orders/track/${order.orderNumber}`;
+  await request(app).get(path).expect(401);
+  await request(app).get(path).set('Authorization', `Bearer ${authorToken}`).expect(404);
+  const owner = await request(app).get(path).set('Authorization', `Bearer ${readerToken}`).expect(200);
+  expect(owner.body.data.orderNumber).toBe(order.orderNumber);
+  await request(app).get(path).set('Authorization', `Bearer ${adminToken}`).expect(200);
+});
+
+test('paginates private library and wishlist without duplicating stored references', async () => {
+  const second = await Book.create({ title: 'Another Book', slug: 'another-book', description: 'Test',
+    author: author._id, category: book.category, price: 50, status: 'published' });
+  await User.updateOne({ _id: reader._id }, { $set: { library: [book._id, book._id, second._id], wishlist: [second._id] } });
+  const wishlist = '/api/users/me/wishlist';
+  await Promise.all([1, 2].map(() => request(app).post(wishlist).set('Authorization', `Bearer ${readerToken}`)
+    .send({ bookId: book._id }).expect(200)));
+  expect((await User.findById(reader._id)).wishlist).toHaveLength(2);
+  for (const endpoint of [wishlist, '/api/users/me/library']) {
+    const response = await request(app).get(endpoint).query({ page: 2, limit: 1, sort: 'title' })
+      .set('Authorization', `Bearer ${readerToken}`).expect(200);
+    expect(response.body.data.map(item => item._id)).toEqual([book.id]);
+    expect(response.body.pagination).toEqual({ total: 2, page: 2, limit: 1, pages: 2 });
+    const filtered = await request(app).get(endpoint).query({ q: 'Another' }).set('Authorization', `Bearer ${readerToken}`).expect(200);
+    expect(filtered.body.data.map(item => item._id)).toEqual([second.id]);
+  }
+  await request(app).get(`/api/users/${reader._id}/library`).set('Authorization', `Bearer ${authorToken}`).expect(403);
 });
 
 test('supports admin order listing with pagination and filters', async () => {
@@ -913,7 +1062,7 @@ test('preserves saved address state and supports explicit profile clearing', asy
   await request(app)
     .put(`/api/authors/${author._id}`)
     .set('Authorization', `Bearer ${authorToken}`)
-    .send({ bio: 'Temporary bio', profilePicture: 'https://example.com/author.jpg' })
+    .send({ bio: 'Temporary bio', profilePicture: authorProfileImage })
     .expect(200);
   const clearedAuthor = await request(app)
     .put(`/api/authors/${author._id}`)

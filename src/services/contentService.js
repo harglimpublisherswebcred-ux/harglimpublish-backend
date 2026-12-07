@@ -90,6 +90,42 @@ const allowedTopLevelFields = new Set([
   'faqsJson',
 ]);
 
+const pick = (value, fields) => Object.fromEntries(
+  fields.filter(field => value && Object.hasOwn(value, field)).map(field => [field, value[field]])
+);
+
+const publicGroups = {
+  hero: ['title', 'subtitle', 'body'],
+  about: ['title', 'subtitle', 'body', 'mission', 'vision'],
+  contact: ['email', 'phone', 'address', 'hours'],
+  footer: ['title', 'subtitle', 'body'],
+  socialLinks: ['website', 'facebook', 'instagram', 'twitter', 'linkedin', 'youtube', 'whatsapp'],
+  seo: ['title', 'description', 'keywords', 'image'],
+  siteSettings: ['siteName', 'supportEmail', 'maintenanceMode']
+};
+const publicFields = [...allowedTopLevelFields].filter(field => field !== 'adminProfileImage');
+const siteContentFields = [...publicFields, 'seoTitle', 'seoDescription', 'seoKeywords', 'seoImage'];
+
+const serializePublicContent = (source) => {
+  const body = pick(source, ['_id', 'key', 'createdAt', 'updatedAt', ...publicFields]);
+  for (const [group, fields] of Object.entries(publicGroups)) {
+    if (body[group]) body[group] = pick(body[group], fields);
+  }
+  if (body.siteSettings && source.siteSettings?.siteContent) {
+    body.siteSettings.siteContent = pick(source.siteSettings.siteContent, siteContentFields);
+    for (const [key, value] of Object.entries(body.siteSettings.siteContent)) {
+      if (typeof value !== 'string' && !(key === 'announcementActive' && typeof value === 'boolean')) {
+        delete body.siteSettings.siteContent[key];
+      }
+    }
+  }
+  if (Array.isArray(body.faq)) body.faq = body.faq.map(item => pick(item, ['_id', 'question', 'answer']));
+  if (Array.isArray(body.announcements)) {
+    body.announcements = body.announcements.map(item => pick(item, ['_id', 'title', 'message', 'active', 'startsAt', 'endsAt']));
+  }
+  return body;
+};
+
 const parseJsonList = (field, value) => {
   if (value === undefined) return undefined;
   const serialized = typeof value === 'string' ? value : JSON.stringify(value);
@@ -223,7 +259,7 @@ class ContentService {
 
   async getGlobalContent() {
     const content = await this.repository.findGlobal();
-    return withCompatibilityFields(content || defaultContent);
+    return withCompatibilityFields(serializePublicContent(content || defaultContent));
   }
 
   async getAdminContent() {

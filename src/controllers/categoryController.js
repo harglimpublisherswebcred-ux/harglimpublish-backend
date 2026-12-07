@@ -4,23 +4,23 @@ const sendSuccess = (res, data, statusCode = 200) => res.status(statusCode).json
 const sendPaginated = (res, result) => res.json({ success: true, data: result.items || result.data || [], pagination: result.pagination });
 const sendError = (res, error) => res.status(error.statusCode || 500).json({ success: false, message: error.message });
 
-const listCategories = async (req, res) => {
+const listCategories = async (req, res, next) => {
   try {
     sendPaginated(res, await categoryService.listPublicCategories(req.query));
   } catch (error) {
-    sendError(res, error);
+    next(error);
   }
 };
 
-const getCategoryBySlug = async (req, res) => {
+const getCategoryBySlug = async (req, res, next) => {
   try {
     sendSuccess(res, await categoryService.getPublicCategory(req.params.slug));
   } catch (error) {
-    sendError(res, error);
+    next(error);
   }
 };
 
-const getCategoryBooks = async (req, res) => {
+const getCategoryBooks = async (req, res, next) => {
   try {
     const result = await categoryService.getCategoryBooks(req.params.slug, req.query);
     res.json({
@@ -30,7 +30,7 @@ const getCategoryBooks = async (req, res) => {
       pagination: result.pagination
     });
   } catch (error) {
-    sendError(res, error);
+    next(error);
   }
 };
 

@@ -1,6 +1,7 @@
 const logger = require('../utils/logger');
 const orderPaymentBridgeService = require('../services/orderPaymentBridgeService');
 const orderService = require('../services/orderService');
+const { serializeOrderForActor } = require('../utils/customerOrder');
 
 // @desc    Create new order and return UPI QR code (Uses MongoDB Transactions)
 // @route   POST /api/orders
@@ -18,7 +19,7 @@ const createOrder = async (req, res) => {
       email,
       customerPhone,
       phone
-    });
+    }, { requestKey: req.get?.('Idempotency-Key') });
 
     logger.info(`Order created successfully: ${createdOrder.orderNumber}`);
     
@@ -26,13 +27,14 @@ const createOrder = async (req, res) => {
     res.status(201).json({
       success: true,
       data: {
-        order: createdOrder,
+        order: serializeOrderForActor(createdOrder, req.user),
         payment
       }
     });
   } catch (error) {
-    logger.error(`Order creation failed: ${error.message}`);
-    res.status(error.statusCode || 500).json({ success: false, message: error.message });
+    logger.error('order.checkout_failed', { name: error.name, requestId: req.id });
+    res.status(error.statusCode || 500).json({ success: false, ...(error.code && typeof error.code === 'string' && { error: error.code }),
+      message: error.statusCode ? error.message : 'Could not create order' });
   }
 };
 
@@ -42,20 +44,20 @@ const createOrder = async (req, res) => {
 const getOrder = async (req, res) => {
   try {
     const order = await orderService.loadAuthorizedOrder(req.params.id, req.user);
-    res.json({ success: true, data: order });
+    res.json({ success: true, data: serializeOrderForActor(order, req.user) });
   } catch (error) {
-    res.status(error.statusCode || 500).json({ success: false, message: error.message });
+    res.status(error.statusCode || 500).json({ success: false, message: error.statusCode ? error.message : 'Could not load order' });
   }
 };
 // @desc    Track Order
 // @route   GET /api/orders/track/:orderNumber
-// @access  Public
+// @access  Order owner or admin
 const trackOrder = async (req, res) => {
   try {
-    const data = await orderService.trackOrder(req.params.orderNumber);
-    res.json({ success: true, data });
+    const data = await orderService.trackOrder(req.params.orderNumber, req.user);
+    res.json({ success: true, data: serializeOrderForActor(data, req.user) });
   } catch (error) {
-    res.status(error.statusCode || 500).json({ success: false, message: error.message });
+    res.status(error.statusCode || 500).json({ success: false, message: error.statusCode ? error.message : 'Could not load tracking' });
   }
 };
 
@@ -74,7 +76,7 @@ const verifyPayment = async (req, res) => {
 
     res.json({
       success: true,
-      data: order
+      data: serializeOrderForActor(order, req.user)
     });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });
@@ -87,7 +89,7 @@ const verifyPayment = async (req, res) => {
 const cancelOrder = async (req, res) => {
   try {
     const order = await orderService.cancelOrder(req.params.id, req.user);
-    res.json({ success: true, data: order });
+    res.json({ success: true, data: serializeOrderForActor(order, req.user) });
   } catch (error) {
     res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }
